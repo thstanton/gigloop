@@ -38,6 +38,7 @@ export function BandSection({
           chairs={booking.band.chairs}
           members={booking.band.members}
           packages={booking.packages}
+          sets={booking.sets}
           venue={booking.venue}
           instrumentVocabulary={instrumentVocabulary}
           lineupTemplates={lineupTemplates}
@@ -51,7 +52,6 @@ export function BandSection({
           onAddChair={(role, lineupId) => addChair.mutate({ role, lineupId })}
           isAddingChair={addChair.isPending}
           onRemoveChair={(chairId) => removeChair.mutate(chairId)}
-          removingChairId={removeChair.isPending ? (removeChair.variables ?? null) : null}
           onAssignChair={(chairId, contactId) => assignChair.mutate({ chairId, contactId })}
           assigningChairId={assignChair.isPending ? (assignChair.variables?.chairId ?? null) : null}
         />

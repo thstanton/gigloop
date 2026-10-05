@@ -1,65 +1,99 @@
-import type { ReactNode } from 'react';
-import { LabelValue } from '@/components/common/LabelValue';
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { RowActions, type RowAction } from '@/components/common/RowActions';
 import { cn } from '@/lib/utils';
+import { PlayerPicker } from './PlayerPicker';
+import type { Contact } from '@/types/api';
 
-// #983's resolution — the **part** shape, used for a part and nothing else. Role in a fixed narrow
-// left column, then its call times — one per segment it is called to — (and its band, only when
-// the booking has more than one), then one action. A filled part and an empty one are the SAME row: that is how the vacancy/member symmetry
-// is answered — one component used twice, not two blocks made to resemble each other.
+// #1059 (ADR-0084 §2, design contract artboard 3) — the **part** shape, reworked from #983's: role
+// in a fixed muted column, then who plays it, then a `⋯`. A filled part and an empty one are the
+// SAME row, which is how the vacancy/member symmetry stays answered.
 //
-// This is LabelValue at a narrower column, not a copy of it. `cn` is twMerge, so the grid override
-// below replaces the primitive's 140px base cleanly (BandMemberRow overrode the same component the
-// same way before #987). 140px leaves too little room inside a card at 375px.
-//
-// Not SubLabel for the band name: that is a uppercase/tracked `<p>`, and this slot sits inside
-// LabelValue's value `<span>`. Inline muted meta, not a heading.
+// Who plays it is one of three things: the player's name as a `text-primary` button (opens the
+// player picker to change them), a plain "You", or the amber "+ Needs a player" button (opens the
+// same picker to fill it). All three are the picker's own trigger, so "Change player" in the `⋯`
+// opens the picker anchored to the name rather than a second, detached one.
+
+export interface PartRowPlayer {
+  contactId: string;
+  name: string;
+  isSelf: boolean;
+  /** Asked, not yet answered — shown as a muted "waiting" after the name. */
+  waiting: boolean;
+}
 
 interface PartRowProps {
   role: string;
-  /**
-   * One phrase per segment the part is called to — "18:00 Drinks Reception" — already worded by
-   * `callTimeParts`, which owns the package-less bucket's two readings. A part called to two
-   * segments carries two: showing only the earliest hid the second call entirely. Empty means no
-   * segment the band plays has a timed set — absent, not zero.
-   */
-  callTimes: string[];
-  /** The band's name — pass only when the booking has more than one (see `shouldNameBand`). */
-  bandName?: string;
-  /** One action: fill it, or empty it. */
-  action?: ReactNode;
-  /**
-   * Whether this row draws LabelValue's own bottom border. Default `true` — successive rows under
-   * a Player divide themselves. `PartsToFillCard` passes `false`: there, a vacant part's row and
-   * its attached "fill this part" picker are one unit, so the divider belongs on the unit's own
-   * wrapper, below the picker, not between the row and its own picker.
-   */
-  bordered?: boolean;
+  /** Null when nobody plays the part. */
+  player: PartRowPlayer | null;
+  /** For proximity ranking in the picker (#886) — missing coordinates degrade silently. */
+  venue: Contact | null;
+  onAssign: (contactId: string) => void;
+  onEmpty: () => void;
+  onRemove: () => void;
+  /** True while this part's assign is in flight. */
+  isAssigning?: boolean;
 }
 
-export function PartRow({ role, callTimes, bandName, action, bordered = true }: PartRowProps) {
+export function PartRow({ role, player, venue, onAssign, onEmpty, onRemove, isAssigning = false }: PartRowProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  // Items carry no icon: RowActions promotes a first item's icon to a desktop shortcut button.
+  const actions: RowAction[] = player
+    ? [
+        { label: 'Change player', onClick: () => setPickerOpen(true) },
+        { label: 'Empty this part', onClick: onEmpty },
+        { label: 'Remove part', variant: 'destructive', onClick: onRemove },
+      ]
+    : [{ label: 'Remove part', variant: 'destructive', onClick: onRemove }];
+
   return (
-    <LabelValue label={role} className={cn('grid-cols-[84px_1fr] gap-3 py-2', !bordered && 'border-b-0')}>
-      {/* items-start, not items-center: the label has no flex wrapper of its own so it top-aligns
-          by default — this row must match it, or the two drift apart the moment the value column
-          runs to more than one line (which a part called to two segments always does). */}
-      <span className="flex items-start gap-2">
-        <span className="flex min-w-0 flex-1 flex-col gap-y-0.5">
-          {/* One call per line, not a wrapped run: two calls are two separate facts about the day,
-              and running them together on one line made the second read as a continuation of the
-              first rather than a second time the player has to be somewhere. */}
-          {callTimes.length === 0 ? (
-            <span className="text-base text-foreground">No call time</span>
-          ) : (
-            // Keyed by position: two segments can legitimately share a label (a package rename is
-            // free) and a start time, so the phrase itself is not a unique key.
-            callTimes.map((call, i) => (
-              <span key={i} className="text-base text-foreground">{call}</span>
-            ))
-          )}
-          {bandName && <span className="text-sm text-muted">{bandName}</span>}
-        </span>
-        {action && <span className="flex items-center">{action}</span>}
+    <div className="grid min-h-12 grid-cols-[72px_1fr_44px] items-center border-t border-border">
+      <span className="text-sm text-muted">{role}</span>
+      <span className="min-w-0">
+        <PlayerPicker
+          value={player?.contactId ?? null}
+          onChange={(contactId) => contactId && onAssign(contactId)}
+          placeholder={player ? 'Change player' : 'Fill this part'}
+          partRole={role}
+          venue={venue}
+          disabled={isAssigning}
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          renderTrigger={({ disabled }) =>
+            player ? (
+              <button
+                type="button"
+                disabled={disabled}
+                className={cn(
+                  'min-h-11 max-w-full truncate text-left text-base disabled:opacity-50',
+                  player.isSelf ? 'text-foreground' : 'font-medium text-primary',
+                )}
+              >
+                {player.isSelf ? 'You' : player.name}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={disabled}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-warning-border bg-warning-surface px-3 text-sm font-semibold text-warning-foreground disabled:opacity-50"
+              >
+                <Plus size={14} aria-hidden="true" />
+                Needs a player
+              </button>
+            )
+          }
+        />
+        {player?.waiting && <span className="ml-1.5 text-sm text-muted">waiting</span>}
       </span>
-    </LabelValue>
+      <span className="flex justify-end">
+        <RowActions
+          actions={actions}
+          label={role}
+          ellipsis
+          triggerLabel={`Actions for the ${role} part`}
+        />
+      </span>
+    </div>
   );
 }

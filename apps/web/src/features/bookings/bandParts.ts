@@ -1,5 +1,11 @@
 import { LINEUP_SIZE_NAMES } from '@/lib/constants';
-import type { BookingBandChair, BookingBandMember, BookingLineup, BookingPackageSummary } from '@/types/api';
+import type {
+  BookingBandChair,
+  BookingBandMember,
+  BookingLineup,
+  BookingPackageSummary,
+  PerformanceSet,
+} from '@/types/api';
 
 // #987 / #983's resolution. The derivations the three Band cards share, declared once so the
 // "one shape per object" rule cannot drift between the Lineups card, the Players card and Parts to
@@ -81,6 +87,90 @@ export function packageBand(
   else if (unconfirmed > 0) summary = { kind: 'waiting', count: unconfirmed };
   else summary = { kind: 'allConfirmed' };
   return { name, summary, parts };
+}
+
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+/** "three" for 3 — small counts read as words in a sentence; past ten the numeral is clearer. */
+export function countWord(n: number): string {
+  return COUNT_WORDS[n] ?? String(n);
+}
+
+export type BandBlockKind = 'package' | 'gig' | 'parked';
+
+/** One block of the Band sheet (ADR-0084 §2): the structure of one part of the day. */
+export interface BandBlock {
+  key: string;
+  kind: BandBlockKind;
+  /** The package's label, "The gig", or "Not playing anything yet". */
+  title: string;
+  packageId: string | null;
+  /** The package's first timed set; null when it has none (and for the special blocks but "The gig"). */
+  startTime: string | null;
+  lineup: BookingLineup | null;
+  lineupName: string | null;
+  /** Labels of the other packages the same lineup plays. */
+  alsoPlays: string[];
+  /** The lineup's parts in seat order — carried by every block it plays in. */
+  parts: BookingBandChair[];
+  toFill: number;
+  /** The earlier package this block repeats — its parts are listed there, once. */
+  sameAs: string | null;
+}
+
+/**
+ * #1059: the Band sheet's blocks — one per package in itinerary order, a "The gig" block on a
+ * booking with no packages, and a "Not playing anything yet" block for each lineup linked to no
+ * package. A lineup playing two packages appears in both; the parts are listed under the earliest.
+ */
+export function bandBlocks(
+  packages: BookingPackageSummary[],
+  sets: Pick<PerformanceSet, 'packageId' | 'startTime'>[],
+  lineups: BookingLineup[],
+  chairs: BookingBandChair[],
+): BandBlock[] {
+  const ordered = [...packages].sort((a, b) => a.order - b.order);
+  const firstStart = (packageId: string | null) =>
+    sets
+      .filter((s) => s.packageId === packageId && s.startTime)
+      .map((s) => s.startTime as string)
+      .sort((a, b) => a.localeCompare(b))[0] ?? null;
+
+  function make(
+    kind: BandBlockKind,
+    key: string,
+    title: string,
+    packageId: string | null,
+    lineup: BookingLineup | null,
+  ): BandBlock {
+    const parts = lineup ? partsOf(lineup.id, chairs) : [];
+    const linked = lineup ? ordered.filter((p) => lineup.packageIds.includes(p.id)) : [];
+    return {
+      key,
+      kind,
+      title,
+      packageId,
+      startTime: kind === 'parked' ? null : firstStart(packageId),
+      lineup,
+      lineupName: lineup ? lineupName(lineup, chairs) : null,
+      alsoPlays: linked.filter((p) => p.id !== packageId).map((p) => p.label),
+      parts,
+      toFill: parts.filter((c) => c.memberId === null).length,
+      sameAs: kind === 'package' && linked[0] && linked[0].id !== packageId ? linked[0].label : null,
+    };
+  }
+
+  const unlinked = lineups.filter((l) => l.packageIds.length === 0);
+  if (ordered.length === 0) {
+    if (unlinked.length === 0) return [make('gig', 'gig', 'The gig', null, null)];
+    return unlinked.map((l) => make('gig', `gig-${l.id}`, 'The gig', null, l));
+  }
+  return [
+    ...ordered.map((p) =>
+      make('package', p.id, p.label, p.id, lineups.find((l) => l.packageIds.includes(p.id)) ?? null),
+    ),
+    ...unlinked.map((l) => make('parked', `parked-${l.id}`, 'Not playing anything yet', null, l)),
+  ];
 }
 
 /** Segment labels for a Lineup, in the booking's own package order rather than link order. */

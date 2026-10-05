@@ -60,6 +60,14 @@ interface ContactComboboxProps {
   renderOption?: (contact: Contact, selected: boolean) => ReactNode;
   /** A row above the list (e.g. "Add yourself"). */
   topSlot?: (ctx: ComboboxContext) => ReactNode;
+  /** Controlled open state. Omitted, the picker opens and closes itself. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Replaces the default full-width select with the caller's own control (a name, an outlined
+   * button). It must render ONE element that forwards a ref — it becomes the popover's anchor.
+   */
+  renderTrigger?: (state: { open: boolean; disabled: boolean }) => ReactNode;
 }
 
 function DefaultOption({ contact, selected }: { contact: Contact; selected: boolean }) {
@@ -90,8 +98,17 @@ export default function ContactCombobox({
   arrange,
   renderOption,
   topSlot,
+  open: openProp,
+  onOpenChange,
+  renderTrigger,
 }: ContactComboboxProps) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  // Controllable so a row's `⋯` menu can open the same picker its name button opens (#1059).
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [request, setRequest] = useState<CreateRequest | null>(null);
   const [search, setSearch] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -184,6 +201,7 @@ export default function ContactCombobox({
     <>
       <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setSearch(''); setActiveIndex(-1); } }}>
         <PopoverTrigger asChild>
+          {renderTrigger ? renderTrigger({ open, disabled }) : (
           <button
             type="button"
             role="combobox"
@@ -211,12 +229,14 @@ export default function ContactCombobox({
               <ChevronDown size={14} aria-hidden="true" className="text-muted flex-shrink-0 ml-2" />
             )}
           </button>
+          )}
         </PopoverTrigger>
         <PopoverContent
           align="start"
           sideOffset={4}
-          style={{ width: 'var(--radix-popover-trigger-width)' }}
-          className="p-0"
+          // A custom trigger is a name, not a field: matching its width would leave a sliver.
+          style={renderTrigger ? undefined : { width: 'var(--radix-popover-trigger-width)' }}
+          className={cn('p-0', renderTrigger && 'w-72 max-w-[calc(100vw-2rem)]')}
         >
           <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
             <Search size={14} aria-hidden="true" className="text-muted flex-shrink-0" />

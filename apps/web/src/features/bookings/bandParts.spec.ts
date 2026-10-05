@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { callTimeParts, joinSegments, lineupName, packageBand, playerMeta, playsLine, segmentsLine } from './bandParts';
+import { bandBlocks, callTimeParts, joinSegments, lineupName, packageBand, playerMeta, playsLine, segmentsLine } from './bandParts';
 import type { BookingBandChair, BookingChairCallTime, BookingLineup, BookingPackageSummary } from '@/types/api';
 
 describe('joinSegments', () => {
@@ -111,6 +111,80 @@ describe('lineupName', () => {
     expect(lineupName(unnamed, chairsOf(2))).toBe('Duo');
     expect(lineupName(unnamed, chairsOf(3))).toBe('Trio');
     expect(lineupName(unnamed, chairsOf(5))).toBe('5-piece');
+  });
+});
+
+// #1059 (ADR-0084 §2): the Band sheet's structure — one block per package in itinerary order.
+describe('bandBlocks', () => {
+  const pkgs: BookingPackageSummary[] = [
+    { id: 'drinks', order: 2, label: 'Drinks', icon: 'guitar' },
+    { id: 'cer', order: 1, label: 'Ceremony', icon: 'guitar' },
+    { id: 'eve', order: 3, label: 'Evening', icon: 'guitar' },
+  ];
+  const sets = [
+    { packageId: 'drinks', startTime: '15:00' },
+    { packageId: 'drinks', startTime: '14:00' },
+    { packageId: 'drinks', startTime: null },
+    { packageId: 'cer', startTime: '13:00' },
+    { packageId: 'eve', startTime: null },
+    { packageId: null, startTime: '09:00' },
+  ];
+  const chair = (id: string, lineupId: string, order: number, memberId: string | null = null): BookingBandChair => ({
+    id,
+    role: id,
+    order,
+    lineupId,
+    memberId,
+    callTimes: [],
+  });
+
+  it('makes one block per package in itinerary order, each with its first timed set', () => {
+    const blocks = bandBlocks(pkgs, sets, [], []);
+    expect(blocks.map((b) => [b.title, b.startTime])).toEqual([
+      ['Ceremony', '13:00'],
+      ['Drinks', '14:00'],
+      ['Evening', null],
+    ]);
+    expect(blocks.every((b) => b.kind === 'package' && b.lineup === null)).toBe(true);
+  });
+
+  it('gives a package its lineup, parts in seat order and the count still to fill', () => {
+    const lineups: BookingLineup[] = [{ id: 'l1', label: null, packageIds: ['eve'] }];
+    const chairs = [chair('b', 'l1', 2), chair('a', 'l1', 1, 'm1')];
+    const eve = bandBlocks(pkgs, sets, lineups, chairs).find((b) => b.packageId === 'eve')!;
+    expect(eve.lineupName).toBe('Duo');
+    expect(eve.parts.map((c) => c.id)).toEqual(['a', 'b']);
+    expect(eve.toFill).toBe(1);
+    expect(eve.alsoPlays).toEqual([]);
+    expect(eve.sameAs).toBeNull();
+  });
+
+  it('lists a shared lineup once: the earliest package owns the parts, the later one repeats them', () => {
+    const lineups: BookingLineup[] = [{ id: 'l1', label: 'Trio', packageIds: ['drinks', 'eve'] }];
+    const chairs = [chair('a', 'l1', 1, 'm1')];
+    const [, drinks, eve] = bandBlocks(pkgs, sets, lineups, chairs);
+    expect(drinks.sameAs).toBeNull();
+    expect(drinks.alsoPlays).toEqual(['Evening']);
+    expect(eve.sameAs).toBe('Drinks');
+    expect(eve.alsoPlays).toEqual(['Drinks']);
+    // Both blocks still carry the parts: the later one summarises them behind "Show parts".
+    expect(eve.parts).toHaveLength(1);
+  });
+
+  it('puts a lineup linked to no package in a parked block after the packages', () => {
+    const lineups: BookingLineup[] = [{ id: 'l1', label: 'Spare', packageIds: [] }];
+    const blocks = bandBlocks(pkgs, sets, lineups, [chair('a', 'l1', 1)]);
+    const parked = blocks[blocks.length - 1];
+    expect(parked).toMatchObject({ kind: 'parked', title: 'Not playing anything yet', lineupName: 'Spare' });
+    expect(parked.lineup?.id).toBe('l1');
+  });
+
+  it('gives a booking with no packages one "The gig" block, with or without a lineup', () => {
+    expect(bandBlocks([], [], [], [])).toMatchObject([{ kind: 'gig', title: 'The gig', lineup: null }]);
+    const lineups: BookingLineup[] = [{ id: 'l1', label: 'Quartet', packageIds: [] }];
+    const blocks = bandBlocks([], [{ packageId: null, startTime: '09:00' }], lineups, [chair('a', 'l1', 1)]);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ kind: 'gig', lineupName: 'Quartet', startTime: '09:00', toFill: 1 });
   });
 });
 

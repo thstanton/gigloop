@@ -24,9 +24,13 @@ interface Props {
   actions: RowAction[];
   label?: string;
   sublabel?: string;
+  /** Shows `⋯` on mobile too, instead of the drill-in chevron — for a menu that edits in place. */
+  ellipsis?: boolean;
+  /** Accessible name of the trigger, for a screen with many menus ("Actions for the Bass part"). */
+  triggerLabel?: string;
 }
 
-export function RowActions({ actions, label, sublabel }: Props) {
+export function RowActions({ actions, label, sublabel, ellipsis = false, triggerLabel }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirmingLabel, setConfirmingLabel] = useState<string | null>(null);
   const [confirmFired, setConfirmFired] = useState(false);
@@ -122,6 +126,7 @@ export function RowActions({ actions, label, sublabel }: Props) {
     };
   }
 
+  const triggerClassName = ellipsis ? 'flex h-11 w-11 items-center justify-center' : undefined;
   const sheetItems = actions.map((action) => toMenuItem(action, () => handleSheetAction(action)));
   const dropdownItems = actions.map((action) =>
     toMenuItem(action, () => handleDropdownAction(action))
@@ -159,8 +164,16 @@ export function RowActions({ actions, label, sublabel }: Props) {
         sheetOpen={sheetOpen}
         onSheetOpenChange={handleSheetOpenChange}
         sheetBody={sheetBody}
-        mobileTrigger={{ icon: <ChevronRight size={16} />, ariaLabel: 'Actions' }}
-        desktopTrigger={{ icon: <MoreHorizontal size={16} />, ariaLabel: 'More actions' }}
+        mobileTrigger={{
+          icon: ellipsis ? <MoreHorizontal size={18} /> : <ChevronRight size={16} />,
+          ariaLabel: triggerLabel ?? 'Actions',
+          className: triggerClassName,
+        }}
+        desktopTrigger={{
+          icon: <MoreHorizontal size={16} />,
+          ariaLabel: triggerLabel ?? 'More actions',
+          className: triggerClassName,
+        }}
         desktopLeadingContent={
           primaryAction?.icon && (
             <button

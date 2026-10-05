@@ -1,12 +1,8 @@
 import { useState } from 'react';
-import { Users } from 'lucide-react';
-import { EmptyState } from '@/components/common/EmptyState';
-import { GhostButton } from '@/components/common/GhostButton';
 import { AddLineupDialog } from './AddLineupDialog';
+import { BandBlock } from './BandBlock';
 import { LineupSegmentsDialog } from './LineupSegmentsDialog';
-import { LineupsCard } from './LineupsCard';
-import { AddPartFooter, PartsToFillCard } from './PartsToFillCard';
-import { PlayersCard } from './PlayersCard';
+import { bandBlocks, type BandBlock as BandBlockData } from './bandParts';
 import type {
   BookingBandChair,
   BookingBandMember,
@@ -14,27 +10,25 @@ import type {
   BookingPackageSummary,
   Contact,
   LineupTemplate,
+  PerformanceSet,
 } from '@/types/api';
 
-// Band members v1 (#879, ADR-0072 §2/§3/§5, #885), re-pointed by ADR-0081 and rebuilt for #987 on
-// #983's resolved design. Presentational: no fetch, no mutation — the host (BandSheet) wires every
-// action via a callback.
+// The Band atom, rebuilt by #1059 on ADR-0084 §2: **structure only** — who fills which part of the
+// day. One block per package in itinerary order (BandBlock), each with its lineup and parts. The
+// Lineups, Players and Parts to fill cards are gone: the people list is the Info tab's Players card,
+// and no invitation, answer, fee, send or portal control belongs here.
 //
-// **Three cards, one shape per object** (#983): a band is a named row (Lineups), a part is a rail
-// row (under a player, and in Parts to fill — identical markup in both), a player is a full-width
-// heading (Players). No shape is reused for another object; the rounded badge that previously meant
-// both "a chair" and "You" is gone.
-//
-// The `Whole day` sentinel is gone from the code, not merely hidden (#987 AC 2). A band linked to
-// every segment plays the whole day and one on a package-less booking links to none — the same
-// rule, expressed as an empty `packageIds`, with the booking saying which reading applies
-// (`playsLine` in bandParts.ts).
+// Presentational: no fetch, no mutation — the host (BandSheet, BandSection) wires every action via
+// a callback. Until A6 (#1060) a block's lineup selector reuses today's add-a-lineup dialog, scoped
+// to that block's package, and a parked lineup's "Choose what they play" opens the segments dialog.
 
 interface BandAtomProps {
   lineups: BookingLineup[];
   chairs: BookingBandChair[];
   members: BookingBandMember[];
   packages: BookingPackageSummary[];
+  /** Only each package's first start time is read — shown beside the block's title. */
+  sets: Pick<PerformanceSet, 'packageId' | 'startTime'>[];
   /** For part-fill proximity ranking (#886, ADR-0072 §4) — missing coordinates degrade silently. */
   venue: Contact | null;
   /** Type-ahead suggestions for the "Add a part" role field — existing roles + declared instruments. */
@@ -50,7 +44,6 @@ interface BandAtomProps {
   onAddChair: (role: string, lineupId: string | null) => void;
   isAddingChair: boolean;
   onRemoveChair: (chairId: string) => void;
-  removingChairId: string | null;
   onAssignChair: (chairId: string, contactId: string | null) => void;
   assigningChairId: string | null;
 }
@@ -60,6 +53,7 @@ export function BandAtom({
   chairs,
   members,
   packages,
+  sets,
   venue,
   instrumentVocabulary,
   lineupTemplates,
@@ -73,117 +67,65 @@ export function BandAtom({
   onAddChair,
   isAddingChair,
   onRemoveChair,
-  removingChairId,
   onAssignChair,
   assigningChairId,
 }: BandAtomProps) {
-  const [addingLineup, setAddingLineup] = useState(false);
-  const [editingSegmentsFor, setEditingSegmentsFor] = useState<string | null>(null);
+  const [choosingLineupFor, setChoosingLineupFor] = useState<BandBlockData | null>(null);
+  const [choosingPlaysFor, setChoosingPlaysFor] = useState<string | null>(null);
 
-  const editingLineup = lineups.find((l) => l.id === editingSegmentsFor) ?? null;
-  const vacantChairs = chairs
-    .filter((c) => c.memberId === null)
-    .sort((a, b) => a.order - b.order);
+  const blocks = bandBlocks(packages, sets, lineups, chairs);
+  const playsLineup = lineups.find((l) => l.id === choosingPlaysFor) ?? null;
 
-  // #983's first ruling: there is no "Decide later" here. Opening this sheet *is* later, so the
-  // empty state offers the two writes and nothing that writes nothing.
-  if (lineups.length === 0 && chairs.length === 0) {
-    return (
-      <>
-        <EmptyState
-          icon={<Users size={32} />}
-          heading="No band yet"
-          description="Add one of your saved lineups, or add parts one at a time."
-          action={
-            <div className="flex flex-col items-center gap-2">
-              <GhostButton variant="primary" onClick={() => setAddingLineup(true)}>Add a lineup</GhostButton>
-              <AddPartFooter
-                chairs={chairs}
-                lineups={lineups}
-                instrumentVocabulary={instrumentVocabulary}
-                onAddPart={onAddChair}
-                isAddingPart={isAddingChair}
-              />
-            </div>
-          }
-        />
-        {addingLineup && (
-          <AddLineupDialog
-            lineupTemplates={lineupTemplates}
-            lineupTemplatesLoading={lineupTemplatesLoading}
-            packages={packages}
-            lineups={lineups}
-            chairs={chairs}
-            members={members}
-            onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setAddingLineup(false); }}
-            isApplying={isApplyingLineup}
-            onClose={() => setAddingLineup(false)}
-          />
-        )}
-      </>
-    );
-  }
+  // Scoped to the block: a package block offers only its own package, so the dialog's "what do they
+  // play" step has one answer and its displacement warning speaks only about this package.
+  const scopedPackages = choosingLineupFor?.packageId
+    ? packages.filter((p) => p.id === choosingLineupFor.packageId)
+    : [];
 
   return (
-    <div className="space-y-4">
-      {lineups.length > 0 && (
-        <LineupsCard
-          lineups={lineups}
-          chairs={chairs}
-          packages={packages}
-          onEditSegments={setEditingSegmentsFor}
+    <div className="space-y-3.5">
+      {blocks.map((block) => (
+        <BandBlock
+          key={block.key}
+          block={block}
+          members={members}
+          venue={venue}
+          instrumentVocabulary={instrumentVocabulary}
+          onChooseLineup={() => setChoosingLineupFor(block)}
+          onChoosePlays={setChoosingPlaysFor}
           onRemoveLineup={onRemoveLineup}
           removingLineupId={removingLineupId}
-          onAddLineup={() => setAddingLineup(true)}
+          onAddPart={onAddChair}
+          isAddingPart={isAddingChair}
+          onAssignChair={onAssignChair}
+          assigningChairId={assigningChairId}
+          onRemoveChair={onRemoveChair}
         />
-      )}
+      ))}
 
-      <PlayersCard
-        members={members}
-        chairs={chairs}
-        lineups={lineups}
-        hasPackages={packages.length > 0}
-        onUnassignChair={(chairId) => onAssignChair(chairId, null)}
-      />
-
-      <PartsToFillCard
-        vacantChairs={vacantChairs}
-        chairs={chairs}
-        lineups={lineups}
-        hasPackages={packages.length > 0}
-        venue={venue}
-        instrumentVocabulary={instrumentVocabulary}
-        onAssignChair={onAssignChair}
-        assigningChairId={assigningChairId}
-        onAddPart={onAddChair}
-        isAddingPart={isAddingChair}
-        onRemovePart={onRemoveChair}
-        removingPartId={removingChairId}
-      />
-
-      {addingLineup && (
+      {choosingLineupFor && (
         <AddLineupDialog
           lineupTemplates={lineupTemplates}
           lineupTemplatesLoading={lineupTemplatesLoading}
-          packages={packages}
+          packages={scopedPackages}
           lineups={lineups}
           chairs={chairs}
           members={members}
-          onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setAddingLineup(false); }}
+          onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setChoosingLineupFor(null); }}
           isApplying={isApplyingLineup}
-          onClose={() => setAddingLineup(false)}
+          onClose={() => setChoosingLineupFor(null)}
         />
       )}
 
-      {editingLineup && (
+      {playsLineup && (
         <LineupSegmentsDialog
-          lineup={editingLineup}
+          lineup={playsLineup}
           chairs={chairs}
           members={members}
           packages={packages}
-          onSave={(packageIds) => { onSetLineupSegments(editingLineup.id, packageIds); setEditingSegmentsFor(null); }}
+          onSave={(packageIds) => { onSetLineupSegments(playsLineup.id, packageIds); setChoosingPlaysFor(null); }}
           isSaving={isSettingLineupSegments}
-          onClose={() => setEditingSegmentsFor(null)}
+          onClose={() => setChoosingPlaysFor(null)}
         />
       )}
     </div>

@@ -18,6 +18,10 @@ interface PlayerPickerProps {
   /** The booking's venue, for proximity ranking. Missing coordinates degrade silently. */
   venue?: GeoPoint | null;
   disabled?: boolean;
+  /** Controlled open state and a custom trigger — see ContactCombobox. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  renderTrigger?: (state: { open: boolean; disabled: boolean }) => React.ReactNode;
 }
 
 /**
@@ -26,7 +30,17 @@ interface PlayerPickerProps {
  * `isAccountOwner` Contact if one exists, otherwise opens the create sheet prefilled from the
  * signed-in Clerk identity.
  */
-export function PlayerPicker({ value, onChange, placeholder, partRole, venue, disabled }: PlayerPickerProps) {
+export function PlayerPicker({
+  value,
+  onChange,
+  placeholder,
+  partRole,
+  venue,
+  disabled,
+  open,
+  onOpenChange,
+  renderTrigger,
+}: PlayerPickerProps) {
   const { user } = useUser();
   const queryClient = useQueryClient();
 
@@ -86,6 +100,9 @@ export function PlayerPicker({ value, onChange, placeholder, partRole, venue, di
       onChange={onChange}
       placeholder={placeholder}
       disabled={disabled}
+      open={open}
+      onOpenChange={onOpenChange}
+      renderTrigger={renderTrigger}
       createRole="BAND_MEMBER"
       createTitle="New player"
       searchPlaceholder="Search or add a player"
