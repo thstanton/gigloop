@@ -43,8 +43,9 @@ function playerOf(chair: BookingBandChair, members: BookingBandMember[]): PartRo
     contactId: member.contactId,
     name: member.contact.name,
     isSelf: member.isSelf,
-    // Asked and not answered. Your own row is confirmed on seating (ADR-0084 §7).
-    waiting: !member.isSelf && (member.status === 'ADDED' || member.status === 'INVITED'),
+    // Asked and not answered — the Players card's "Waiting on". ADDED is "Still to sort": nobody
+    // has asked them yet. Your own row is confirmed on seating (ADR-0084 §7).
+    waiting: !member.isSelf && member.status === 'INVITED',
   };
 }
 

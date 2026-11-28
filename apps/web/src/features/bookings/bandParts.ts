@@ -207,54 +207,9 @@ export function segmentsLine(labels: string[], hasPackages: boolean): PlaysLine 
     : { text: 'Plays the whole gig', warning: false };
 }
 
-/** What a band plays, in one line, for a persisted Lineup. See `segmentsLine` for the wording. */
-export function playsLine(
-  lineup: BookingLineup,
-  packages: BookingPackageSummary[],
-): PlaysLine {
-  return segmentsLine(lineupSegmentLabels(lineup, packages), packages.length > 0);
-}
-
-/**
- * What a part's call times read as: one "18:00 Drinks Reception" per segment the part's band plays
- * that has a timed set, in the booking's package order (the server derives and orders them).
- *
- * The package-less bucket carries no label, and — exactly as `segmentsLine` does two cards above —
- * the caller's `hasPackages` is what tells its two readings apart: on a booking with no packages
- * that bucket IS the whole gig and says so; on a booking with packages it is a band parked with
- * nothing to play yet, where naming a segment would be a lie, so the bare time stands alone.
- *
- * An empty result means no segment the band plays has a timed set — absent, not zero. PartRow says
- * "No call time" rather than showing a placeholder.
- */
-export function callTimeParts(chair: BookingBandChair, hasPackages: boolean): string[] {
-  return chair.callTimes.map(({ segmentLabel, startTime }) => {
-    const label = segmentLabel ?? (hasPackages ? null : 'Whole gig');
-    return label ? `${startTime} ${label}` : startTime;
-  });
-}
-
 /** A band's parts, in seat order. `order` is per-Lineup (ADR-0081), never booking-wide. */
 export function partsOf(lineupId: string, chairs: BookingBandChair[]): BookingBandChair[] {
   return chairs.filter((c) => c.lineupId === lineupId).sort((a, b) => a.order - b.order);
-}
-
-/** "7 parts · 2 still to fill" / "4 parts · all filled" — the reason to look at the Lineups card. */
-export function partCountLine(parts: BookingBandChair[]): string {
-  const vacant = parts.filter((c) => c.memberId === null).length;
-  const noun = parts.length === 1 ? 'part' : 'parts';
-  const fill = vacant ? `${vacant} still to fill` : 'all filled';
-  return `${parts.length} ${noun} · ${fill}`;
-}
-
-/**
- * #983's suppression rule, in one place: a part row names its band **only** when the booking has
- * more than one. Four of the six story scenarios have exactly one, and showing the name there puts
- * it on the card title AND on every row beneath it — which is most of what read as blurry.
- * The same rule governs BandCard's vacancy badges, so the musician learns it once.
- */
-export function shouldNameBand(lineups: BookingLineup[]): boolean {
-  return lineups.length > 1;
 }
 
 /**

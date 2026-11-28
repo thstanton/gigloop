@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, screen, userEvent, within } from 'storybook/test';
+import { http, HttpResponse } from 'msw';
 import { BandAtom } from './BandAtom';
-import { bandMember, lineupTemplate } from '@/test/factories';
+import { bandMember, contact, lineupTemplate } from '@/test/factories';
 import type { BookingBandChair, BookingLineup, BookingPackageSummary, PerformanceSet } from '@/types/api';
 
 // #1059 (ADR-0084 §2, design contract artboard 3): the Band atom is **structure only** — one block
@@ -304,6 +305,42 @@ export const StructuralEdits: Story = {
     await userEvent.click(evening.getAllByRole('button', { name: 'Actions for the Drums part' })[0]);
     await userEvent.click(await screen.findByText('Remove part'));
     await expect(args.onRemoveChair).toHaveBeenCalledWith('ch-drums');
+  },
+};
+
+export const AssignFromBlock: Story = {
+  name: 'Assign — "Needs a player" opens the player picker and the chosen player fills that part',
+  parameters: {
+    msw: {
+      handlers: [
+        http.get('/api/contacts', () =>
+          HttpResponse.json([
+            contact({ id: 'c-sam', name: 'Sam Okafor', primaryRole: 'BAND_MEMBER', primaryBandRole: 'Drums' }),
+          ]),
+        ),
+      ],
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getByRole('button', { name: /Needs a player/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Sam Okafor/ }));
+    await expect(args.onAssignChair).toHaveBeenCalledWith('ch-drums', 'c-sam');
+  },
+};
+
+// "waiting" is the Players card's "Waiting on" (INVITED). Someone added but never asked is "Still
+// to sort" there, so the sheet must not claim the musician is waiting on them.
+export const AddedIsNotWaiting: Story = {
+  name: 'A player added but not yet invited is not "waiting"',
+  args: {
+    members: [you, ana, ben, { ...priya, status: 'ADDED' }],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Priya Shah' })).toBeVisible();
+    await expect(canvas.queryByText('waiting')).not.toBeInTheDocument();
   },
 };
 

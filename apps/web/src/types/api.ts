@@ -210,8 +210,7 @@ export interface BookingLineup {
 
 // One segment a chair is called to, and when. `segmentId`/`segmentLabel` are null for the
 // package-less bucket, which reads as the whole gig on a booking with no packages and as a Lineup
-// parked with nothing to play yet on one with packages (ADR-0081 §4) — `callTimeParts` in
-// bandParts.ts owns that wording, as `segmentsLine` does for the Lineups card.
+// parked with nothing to play yet on one with packages (ADR-0081 §4).
 export interface BookingChairCallTime {
   segmentId: string | null;
   segmentLabel: string | null;
