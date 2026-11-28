@@ -8,11 +8,13 @@ GigLoop — a CRM for musicians. Greenfield monorepo. The living sources of trut
 
 ## Commands
 
-Not guessable from `package.json` — run a single API test file:
+Not guessable from `package.json` — run a single API test file, with every path absolute under the session's working directory (`<root>` = the repo root, or the worktree root in a worktree):
 
 ```bash
-bun --filter @gigloop/api run test -- --testPathPattern=<file>
+<root>/node_modules/.bin/jest --config <root>/apps/api/package.json <root>/apps/api/src/<path>.spec.ts
 ```
+
+`bun --filter` / `bun --cwd` forms run inline code the permission checker can't resolve, so they stop for a prompt (see *Stay inside the working directory*).
 
 ### Playwright environment gate
 
@@ -194,6 +196,12 @@ live in `apps/web/CLAUDE.md` — loaded when working under `apps/web`.
 ## Session Behaviour
 - Build only what the current session specifies. Do not begin the next feature unprompted.
 - Do not run database migrations without confirming first.
+
+### Stay inside the working directory
+Auto mode runs with `permissions.blockReadsOutsideWorkingDirectories`: a read outside the session's working directory is blocked, and a Bash command whose paths can't be resolved statically stops for a human prompt. Keep every command checkable:
+- Run Bash from the session root with **absolute paths under the session's own working directory** (in a worktree, that is the worktree root, not the main checkout), one command per purpose. A leading `cd`, a `../` path, or a path built from `$VAR` / `$(...)` can't be resolved, so it prompts even when the target is inside the repo.
+- Read another branch's file with `git show <branch>:<path>` rather than through another worktree's directory.
+- Create worktrees under `.claude/worktrees/<name>` (`claude --worktree`), which keeps them inside the main checkout's boundary.
 
 ### Session-stop (the unit that matters is the session, not the PR)
 The feature branch persists across sessions; my context does not. "Too big" means *my context degrading and me ploughing on anyway* — never let that happen. The fix is to bound the **session**, biased hard toward stopping.
