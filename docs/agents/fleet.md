@@ -14,7 +14,7 @@ The human dispatches: they decide when to open a session and on what. Everything
 | Claim token | `in-progress` label + assignee + branch/worktree comment |
 | Merging | Batched **merge window** — daily, or on saturation, whichever comes first; only the human merges |
 | Conflicts | **An agent rebases — never the human.** |
-| Workspace | One git worktree per session (`gigman-<issue>` pattern) |
+| Workspace | One git worktree per session, under `.claude/worktrees/<name>` (`claude --worktree`) — never a sibling `../gigman-*` directory, which sits outside the read boundary (CLAUDE.md → *Stay inside the working directory*) |
 
 "Surfaces" are the modules an issue expects to touch, declared on the issue at planning time (see `issue-authoring.md` §8). Disjoint-by-construction parallelism is the whole trick: conflicts are prevented at planning, when attention is cheap, not resolved at merge, when it is scarce.
 
