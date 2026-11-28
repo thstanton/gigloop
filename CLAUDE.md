@@ -8,11 +8,13 @@ GigLoop — a CRM for musicians. Greenfield monorepo. The living sources of trut
 
 ## Commands
 
-Not guessable from `package.json` — run a single API test file:
+Not guessable from `package.json` — run a single API test file, with every path absolute under the session's working directory (`<root>` = the repo root, or the worktree root in a worktree):
 
 ```bash
-bun --filter @gigloop/api run test -- --testPathPattern=<file>
+<root>/node_modules/.bin/jest --config <root>/apps/api/package.json <root>/apps/api/src/<path>.spec.ts
 ```
+
+`bun --filter` / `bun --cwd` forms run inline code the permission checker can't resolve, so they stop for a prompt (see *Stay inside the working directory*).
 
 ### Playwright environment gate
 
