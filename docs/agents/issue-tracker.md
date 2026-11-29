@@ -21,6 +21,26 @@ Create a GitHub issue.
 
 Run `gh issue view <number> --comments`.
 
+## Spec operations (`/to-tickets`, `/implement-spec`)
+
+A spec is a parent issue and its tickets are native sub-issues (ADR-0086). Use the same GitHub mechanics as wayfinding below:
+
+- **Ticket belongs to spec:** a native sub-issue. See *Creating the parent/child link*.
+- **Ticket blocked by ticket:** a native `blocked_by` dependency. See *Creating a blocking edge*. This is the **only** record of order: no task list in the parent, no `## Blocked by` section in the ticket.
+- **Frontier:** a spec's open sub-issues with no open blockers. Fetch them with:
+
+  ```bash
+  gh api graphql -f query='{repository(owner:"<owner>",name:"<repo>"){issue(number:<spec>){
+    subIssues(first:50){nodes{number title state labels(first:10){nodes{name}}
+      blockedBy(first:20){nodes{number state}}}}}}}' \
+    --jq '.data.repository.issue.subIssues.nodes[]
+          | select(.state=="OPEN" and ([.blockedBy.nodes[]|select(.state=="OPEN")]|length)==0)
+          | "#\(.number) [\([.labels.nodes[].name]|join(","))] \(.title)"'
+  ```
+
+- **Ticket done:** close it at the integration-branch merge: `gh issue close <n> --comment "Merged into <branch> in <sha>."`
+- **Release-gated follow-up:** a standalone issue (no parent), with a `blocked_by` edge to the spec.
+
 ## Wayfinding operations
 
 How the `/wayfinder` skill's concepts map onto GitHub in this repo. Both the parent/child

@@ -1,6 +1,6 @@
 # ADR-0030 — Agent-native workflow: automate the deterministic, plan the judgement, advise don't trap
 
-**Status:** Accepted
+**Status:** Accepted. §4 superseded and §3/§5 amended by **ADR-0086** (2026-11-29). The session-stop rule is dropped, the planning gate now runs through `/to-spec` + `/to-tickets`, and per-ticket branches merging into an integration branch replace "sub-issues are commits".
 **Date:** 2026-06-01
 
 ## Context

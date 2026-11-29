@@ -8,7 +8,7 @@ stays in the root `CLAUDE.md` because it can come up before any `apps/web` file 
 ## Stories & component sequence
 
 ### Story requirement
-A new page or component is not done until it has a `.stories.tsx` (presence is enforced by a CI scan — a component without a story fails CI). Story *tasks* are written into UI issues explicitly and sequenced **before** the component build, so the story is a review checkpoint (see `docs/agents/issue-authoring.md` and ADR-0023). Story *quality* follows the ADR-0024 tiers below.
+A new page or component is not done until it has a `.stories.tsx` (presence is enforced by a CI scan — a component without a story fails CI). The story ships in the same ticket as the component (design is settled earlier, in prototypes; ADR-0086). Story *quality* follows the ADR-0024 tiers below.
 
 ### Story testing tiers (see ADR-0024)
 - `components/ui/` — smoke: story renders, key elements visible

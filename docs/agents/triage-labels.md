@@ -6,10 +6,9 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | -------------------------- | -------------------- | -------------------------------------------------- |
 | `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue            |
 | `needs-info`               | `needs-info`         | Waiting on reporter for more information           |
-| `ready-for-agent`          | `ready-for-agent`    | AFK — fully specified, ready for the loop          |
-| `ready-for-human`          | `ready-for-human`    | HITL — requires human implementation or sign-off   |
-| —                          | `ready-for-review`   | Loop finished the slice; awaiting human review     |
-| —                          | `in-progress`        | Claimed by an active session (see `fleet.md`)      |
+| `ready-for-agent`          | `ready-for-agent`    | AFK — an agent builds it (ticket); spec ready to build (parent) |
+| `ready-for-human`          | `ready-for-human`    | HITL — requires human implementation or sign-off (tickets and standalone issues only) |
+| —                          | `ready-for-review`   | Loop finished the slice; awaiting human review (AFK loop only) |
 | `wontfix`                  | `wontfix`            | Will not be actioned                               |
 | —                          | `escalate-to-grill`  | Triaged in depth; the design must be grilled first |
 
@@ -17,9 +16,22 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 Edit the right-hand column to match whatever vocabulary you actually use.
 
+`in-progress` is retired (ADR-0086). A spec being built shows as its open draft PR. Old issues may still carry the label; it means nothing.
+
+## Tickets and parents answer different questions (ADR-0086)
+
+- **A ticket** (a native sub-issue of a spec) is labelled with **who builds it**: `ready-for-agent` or `ready-for-human`. A ticket **closes when it merges into the spec's integration branch**, so open means not built yet.
+- **A parent** (the spec) is labelled with **whether the spec is ready to build**: `needs-triage`, `escalate-to-grill`, or `ready-for-agent` once the human approves it for `/implement-spec`. It never gets `ready-for-human` merely because one of its tickets has it. It closes when its PR merges to `main`.
+- **A standalone issue** carries the same labels as a ticket and closes when its own PR merges.
+
+Two saved views follow from this:
+
+- **Work to dispatch:** `is:open label:ready-for-agent no:parent-issue` (specs and standalone issues, not their tickets)
+- **Needs me:** `is:open label:ready-for-human` (every human step, wherever it sits)
+
 ## `escalate-to-grill` — triaged, but the design isn't settled
 
-Batch triage may return a verdict of **escalate** (see `fleet.md` → Batch triage, and the auto-escalation bright line in `issue-authoring.md`): the issue has been investigated properly, but it touches schema, a lifecycle/state machine, or cross-feature behaviour, so batch triage is not allowed to specify it. It needs a full `/grill-with-docs` before anyone can build it.
+Batch triage may return a verdict of **escalate** (see `building.md` → Batch triage, and the auto-escalation bright line in `issue-authoring.md`): the issue has been investigated properly, but it touches schema, a lifecycle/state machine, or cross-feature behaviour, so batch triage is not allowed to specify it. It needs a full `/grill-with-docs` before anyone can build it.
 
 That verdict previously had no label, so such an issue stayed on `needs-triage` — indistinguishable from one nobody had looked at. The investigation was real work, and leaving it invisible invited a second session to redo it. `escalate-to-grill` is that missing state.
 
@@ -55,10 +67,3 @@ ready-for-agent  ──loop completes slice──▶  ready-for-review  ──hu
 - A `## Blocked by` ref is **satisfied** when that issue is *closed* OR labelled `ready-for-review` — never "has a `Closes` commit" (a rejected slice's `Closes` commit persists and would lie).
 - A human who finishes a **HITL** issue must **close it or label it `ready-for-review`**, or its dependants stay wrongly blocked.
 
-## `in-progress` — the fleet's claim token (see `fleet.md`)
-
-Used by concurrent **interactive** sessions, not the loop. A claim is: label `ready-for-agent` → `in-progress` **+** self-assign **+** a comment naming the branch and worktree. A claim ends when the issue closes; a human un-claims a stale one by reverting the label to `ready-for-agent`.
-
-The in-flight map is the set of **open** issues labelled `in-progress` — that is what sessions read to enforce surface-disjointness and the WIP cap, and what `claimability.sh` queries (`gh issue list --label in-progress --state open`).
-
-**Nothing removes the label when an issue closes, and nothing needs to.** Closing ends the claim on its own, and the `--state open` filter means a closed issue's leftover label can never occupy a surface or a WIP slot. Treat it as a historical record that the issue was once claimed — there is no cleanup step to add and no backlog to sweep.
