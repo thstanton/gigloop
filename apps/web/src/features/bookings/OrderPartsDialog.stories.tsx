@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, within } from 'storybook/test';
 import { OrderPartsDialog } from './OrderPartsDialog';
 
 const meta = {
@@ -24,8 +24,8 @@ type Story = StoryObj<typeof meta>;
 
 export const OrderParts: Story = {
   name: 'OrderParts — use arrows to move parts without a drag handle',
-  play: async ({ canvasElement, args }) => {
-    const dialog = within(canvasElement);
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole('dialog'));
     const partsList = dialog.getByRole('list');
     await expect(dialog.getByRole('heading', { name: 'Order parts — Evening 5-piece' })).toBeVisible();
     await expect(within(partsList).getAllByRole('listitem').map((item) => item.querySelector('span')?.textContent))

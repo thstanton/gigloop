@@ -95,7 +95,7 @@ export const SwitchWarningPlayerLeaves: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('combobox', { name: 'Lineup for Evening' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'My five-piece' }));
+    await userEvent.click(await screen.findByRole('option', { name: /My five-piece/ }));
 
     const dialog = within(await screen.findByRole('dialog'));
     await expect(dialog.getByText('Switch Evening to My five-piece?')).toBeVisible();

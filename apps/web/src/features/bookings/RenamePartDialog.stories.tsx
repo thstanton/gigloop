@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, within } from 'storybook/test';
 import { RenamePartDialog } from './RenamePartDialog';
 
 const meta = {
@@ -20,8 +20,8 @@ type Story = StoryObj<typeof meta>;
 
 export const DialogInput: Story = {
   name: 'The rename dialog accepts a role with existing instrument suggestions',
-  play: async ({ canvasElement, args }) => {
-    const dialog = within(canvasElement);
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole('dialog'));
     const input = dialog.getByRole('textbox', { name: 'Part' });
     await expect(dialog.getByRole('heading', { name: 'Rename part' })).toBeVisible();
     await expect(input).toHaveValue('Bass');
