@@ -44,6 +44,14 @@ function downloadAction(pdfUrl: string): RowAction {
   };
 }
 
+function resendAction(invoice: Invoice, handlers: InvoiceRowHandlers): RowAction {
+  return {
+    label: 'Resend',
+    icon: <Send size={14} />,
+    onClick: () => handlers.onSend(invoice),
+  };
+}
+
 function voidAction(
   invoice: Invoice,
   handlers: InvoiceRowHandlers,
@@ -112,6 +120,7 @@ function getInvoiceActions(
   if (invoice.status === 'SENT') {
     const acts: RowAction[] = [
       { label: 'Mark as paid', icon: <CheckCircle2 size={14} />, onClick: () => handlers.onMarkPaid(invoice), isPending: pending.isMarkPaidPending },
+      resendAction(invoice, handlers),
     ];
     if (pdfUrl) acts.push(downloadAction(pdfUrl));
     acts.push(voidAction(invoice, handlers, pending));
@@ -121,6 +130,7 @@ function getInvoiceActions(
   if (invoice.status === 'PAID') {
     const acts: RowAction[] = [];
     if (pdfUrl) acts.push(downloadAction(pdfUrl));
+    acts.push(resendAction(invoice, handlers));
     acts.push(voidAction(invoice, handlers, pending, 'The invoice will be marked void.'));
     return acts;
   }
