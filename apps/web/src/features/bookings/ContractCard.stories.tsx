@@ -105,7 +105,6 @@ export const Draft: Story = {
 export const Sent: Story = {
   args: {
     onResend: fn(),
-    contractShortcutType: 'contract_and_deposit_cover',
     booking: {
       ...baseBooking,
       activeContract: {
@@ -119,13 +118,15 @@ export const Sent: Story = {
       portalVisibility: { contract: { visible: true }, musicForm: null },
     },
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas }) => {
     await expect(canvas.getByText('Sent')).toBeVisible();
-    await expect(canvas.getByLabelText('Preview')).toBeVisible();
     await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
+    await expect(canvas.getByLabelText('More actions')).toBeVisible();
     await userEvent.click(canvas.getByLabelText('More actions'));
-    await userEvent.click(await within(document.body).findByText('Resend'));
-    await expect(args.onResend).toHaveBeenCalledWith('contract_and_deposit_cover');
+    const menu = within(document.body);
+    await expect(await menu.findByText('Preview')).toBeVisible();
+    await userEvent.click(await menu.findByText('Resend'));
+    await expect(args.onResend).toHaveBeenCalledWith('contract_cover');
   },
 };
 
@@ -145,12 +146,13 @@ export const Signed: Story = {
     },
     documents: [contractDoc],
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas }) => {
     await expect(canvas.getByText('Signed')).toBeVisible();
-    await expect(canvas.getByLabelText('Preview')).toBeVisible();
     await expect(canvas.getByLabelText('More actions')).toBeVisible();
     await userEvent.click(canvas.getByLabelText('More actions'));
-    await userEvent.click(await within(document.body).findByText('Resend'));
+    const menu = within(document.body);
+    await expect(await menu.findByText('Preview')).toBeVisible();
+    await userEvent.click(await menu.findByText('Resend'));
     await expect(args.onResend).toHaveBeenCalledWith('contract_received');
   },
 };
