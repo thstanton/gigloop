@@ -145,7 +145,7 @@ function Wrapper() {
   );
 }
 
-function ResendWrapper({ status }: { status: 'SENT' | 'PAID' }) {
+function ResendWrapper({ status }: { status: 'DRAFT' | 'SENT' | 'PAID' | 'VOID' }) {
   const [open, setOpen] = useState(true);
   const invoice = {
     id: 'dep-1',
@@ -154,7 +154,7 @@ function ResendWrapper({ status }: { status: 'SENT' | 'PAID' }) {
     status,
     isDeposit: true,
     invoiceNumber: 'INV-2026-001',
-    issueDate: '2026-01-01',
+    issueDate: status === 'DRAFT' ? null : '2026-01-01',
     dueDate: null,
     paidAt: status === 'PAID' ? '2026-01-02T00:00:00Z' : null,
     paymentReference: null,
@@ -223,6 +223,45 @@ describe('ComposeEmailSheet — mutation error recovery', () => {
       expect(screen.queryByText(/failed to send email/i)).not.toBeInTheDocument();
     });
   });
+
+  it('shows curated guidance when the API rejects an invoice send with 400', async () => {
+    const user = userEvent.setup();
+    const { apiGet, apiPostVoid, ApiError } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') return Promise.resolve([mockTemplate, mockDepositTemplate]);
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockRejectedValueOnce(new ApiError(400, 'Bad Request'));
+
+    render(<ResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+    const sendBtn = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(sendBtn).toBeEnabled(), { timeout: 3000 });
+    await user.click(sendBtn);
+
+    expect(
+      await screen.findByText('This invoice can no longer be sent — refresh and try again'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the distinct music-form guidance for API 409 errors', async () => {
+    const user = userEvent.setup();
+    const { apiPostVoid, ApiError } = await import('@/lib/api');
+    vi.mocked(apiPostVoid).mockRejectedValueOnce(new ApiError(409, 'Conflict'));
+
+    render(<Wrapper />);
+
+    const sendBtn = await screen.findByRole('button', { name: /^send$/i });
+    await waitFor(() => expect(sendBtn).toBeEnabled(), { timeout: 3000 });
+    await user.click(sendBtn);
+
+    expect(
+      await screen.findByText('Publish the music form before you can send its invite.'),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('ComposeEmailSheet — manually selected invoice resend', () => {
@@ -251,6 +290,28 @@ describe('ComposeEmailSheet — manually selected invoice resend', () => {
       await waitFor(() => expect(resendButton).toBeEnabled());
     },
   );
+
+  it('disables sending a draft invoice and explains that it must be issued first', async () => {
+    const user = userEvent.setup();
+    render(<ResendWrapper status="DRAFT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+    expect(await screen.findByText('Issue this invoice before sending')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^send$/i })).toBeDisabled();
+  });
+
+  it('disables sending a void invoice and explains that it cannot be sent', async () => {
+    const user = userEvent.setup();
+    render(<ResendWrapper status="VOID" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+    expect(await screen.findByText('This invoice is void and cannot be sent')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^send$/i })).toBeDisabled();
+  });
 
   it('uses the Resending label while the resend request is pending', async () => {
     const user = userEvent.setup();
