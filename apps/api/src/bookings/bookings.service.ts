@@ -685,26 +685,35 @@ export class BookingsService {
     await this.assertOwnership(userId, bookingId);
     const pkg = await this.repo.findBookingPackage(userId, bookingId, packageId);
     if (!pkg) throw new NotFoundException('Package not found');
-
-    let selection: PackageLineupSelection;
-    if (dto.kind === 'booking-lineup') {
-      const lineup = await this.repo.findLineup(userId, bookingId, dto.lineupId!);
-      if (!lineup) throw new NotFoundException('Lineup not found');
-      selection = { kind: 'booking-lineup', lineupId: lineup.id };
-    } else if (dto.kind === 'template') {
-      const lineup = await this.lineups.findOne(userId, dto.lineupTemplateId!);
-      if (!lineup) throw new NotFoundException('Lineup template not found');
-      selection = {
-        kind: 'template',
-        lineup: { label: lineup.label, slots: lineup.slots.map((slot) => ({ role: slot.role, order: slot.order })) },
-      };
-    } else {
-      selection = { kind: dto.kind };
-    }
-
+    const selection = await this.resolvePackageLineupSelection(userId, bookingId, dto);
     const booking = await this.repo.setPackageLineup(userId, bookingId, packageId, selection);
     await this.reeval.onBandRosterChanged(userId, bookingId);
     return this.mapBooking(booking!);
+  }
+
+  private async resolvePackageLineupSelection(
+    userId: string,
+    bookingId: string,
+    dto: SetPackageLineupDto,
+  ): Promise<PackageLineupSelection> {
+    switch (dto.kind) {
+      case 'booking-lineup': {
+        const lineup = await this.repo.findLineup(userId, bookingId, dto.lineupId!);
+        if (!lineup) throw new NotFoundException('Lineup not found');
+        return { kind: 'booking-lineup', lineupId: lineup.id };
+      }
+      case 'template': {
+        const lineup = await this.lineups.findOne(userId, dto.lineupTemplateId!);
+        if (!lineup) throw new NotFoundException('Lineup template not found');
+        return {
+          kind: 'template',
+          lineup: { label: lineup.label, slots: lineup.slots.map((slot) => ({ role: slot.role, order: slot.order })) },
+        };
+      }
+      case 'new-lineup':
+      case 'decide-later':
+        return { kind: dto.kind };
+    }
   }
 
   // "Remove … from this booking" on the Lineups card (#983) — takes the band and its parts off the
