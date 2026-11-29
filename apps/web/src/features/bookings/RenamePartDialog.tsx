@@ -16,7 +16,7 @@ interface RenamePartDialogProps {
   role: string;
   instrumentVocabulary: string[];
   isSaving: boolean;
-  onSave: (role: string) => void;
+  onSave: (role: string) => Promise<unknown>;
   onClose: () => void;
 }
 
@@ -32,8 +32,17 @@ export function RenamePartDialog({
   const datalistId = useDatalistId();
   const trimmed = value.trim();
 
+  async function save() {
+    try {
+      await onSave(trimmed);
+      onClose();
+    } catch {
+      // The mutation hook surfaces the failure toast; keep the dialog open so the musician can retry.
+    }
+  }
+
   return (
-    <ResponsiveDialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+    <ResponsiveDialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !isSaving) onClose(); }}>
       <ResponsiveDialogContent>
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Rename part</ResponsiveDialogTitle>
@@ -58,7 +67,7 @@ export function RenamePartDialog({
         <div className="mt-4 flex gap-2">
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancel</Button>
           <Button
-            onClick={() => onSave(trimmed)}
+            onClick={save}
             disabled={!trimmed || trimmed === role || isSaving}
           >
             {isSaving ? 'Saving…' : 'Save'}

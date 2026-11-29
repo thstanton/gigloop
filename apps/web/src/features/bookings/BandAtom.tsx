@@ -41,6 +41,10 @@ interface BandAtomProps {
   isSettingPackageLineup: boolean;
   onApplyLineup: (lineupTemplateId: string, packageIds: string[]) => void;
   isApplyingLineup: boolean;
+  onRenamePart: (chairId: string, role: string) => Promise<unknown>;
+  renamingChairId: string | null;
+  onOrderParts: (lineupId: string, orderedPartIds: string[]) => Promise<unknown>;
+  orderingLineupId: string | null;
   onRemoveLineup: (lineupId: string) => void;
   removingLineupId: string | null;
   onAddChair: (role: string, lineupId: string | null) => void;
@@ -64,6 +68,10 @@ export function BandAtom({
   isSettingPackageLineup,
   onApplyLineup,
   isApplyingLineup,
+  onRenamePart,
+  renamingChairId,
+  onOrderParts,
+  orderingLineupId,
   onRemoveLineup,
   removingLineupId,
   onAddChair,
@@ -118,6 +126,10 @@ export function BandAtom({
             members={members}
             venue={venue}
             instrumentVocabulary={instrumentVocabulary}
+            onRenamePart={onRenamePart}
+            renamingChairId={renamingChairId}
+            onOrderParts={onOrderParts}
+            orderingLineupId={orderingLineupId}
             onChooseLineup={() => setChoosingLineupFor(block)}
             onRemoveLineup={onRemoveLineup}
             removingLineupId={removingLineupId}

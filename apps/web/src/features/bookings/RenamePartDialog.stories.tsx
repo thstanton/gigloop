@@ -10,7 +10,7 @@ const meta = {
     role: 'Bass',
     instrumentVocabulary: ['Bass', 'Keys', 'Saxophone', 'Vocals'],
     isSaving: false,
-    onSave: fn(),
+    onSave: fn(async () => undefined),
     onClose: fn(),
   },
 } satisfies Meta<typeof RenamePartDialog>;
@@ -18,8 +18,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const RenamePart: Story = {
-  name: 'RenamePart — edit the role with the existing instrument suggestions',
+export const DialogInput: Story = {
+  name: 'The rename dialog accepts a role with existing instrument suggestions',
   play: async ({ canvasElement, args }) => {
     const dialog = within(canvasElement);
     const input = dialog.getByRole('textbox', { name: 'Part' });

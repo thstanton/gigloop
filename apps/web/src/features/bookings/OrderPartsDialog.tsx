@@ -19,7 +19,7 @@ interface OrderPartsDialogProps {
   lineupLabel: string;
   parts: OrderablePart[];
   isSaving: boolean;
-  onSave: (orderedPartIds: string[]) => void;
+  onSave: (orderedPartIds: string[]) => Promise<unknown>;
   onClose: () => void;
 }
 
@@ -43,8 +43,17 @@ export function OrderPartsDialog({
     });
   }
 
+  async function save() {
+    try {
+      await onSave(orderedParts.map((part) => part.id));
+      onClose();
+    } catch {
+      // The mutation hook surfaces the failure toast; keep the dialog open so the musician can retry.
+    }
+  }
+
   return (
-    <ResponsiveDialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
+    <ResponsiveDialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !isSaving) onClose(); }}>
       <ResponsiveDialogContent>
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Order parts — {lineupLabel}</ResponsiveDialogTitle>
@@ -84,7 +93,7 @@ export function OrderPartsDialog({
         <div className="mt-4 flex gap-2">
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancel</Button>
           <Button
-            onClick={() => onSave(orderedParts.map((part) => part.id))}
+            onClick={save}
             disabled={isSaving}
           >
             {isSaving ? 'Saving…' : 'Save order'}

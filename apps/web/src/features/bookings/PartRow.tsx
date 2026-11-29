@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { RowActions, type RowAction } from '@/components/common/RowActions';
 import { cn } from '@/lib/utils';
 import { PlayerPicker } from './PlayerPicker';
+import { RenamePartDialog } from './RenamePartDialog';
 import type { Contact } from '@/types/api';
 
 // #1059 (ADR-0084 §2, design contract artboard 3) — the **part** shape, reworked from #983's: role
@@ -29,23 +30,42 @@ interface PartRowProps {
   /** For proximity ranking in the picker (#886) — missing coordinates degrade silently. */
   venue: Contact | null;
   onAssign: (contactId: string) => void;
+  onRename: (role: string) => Promise<unknown>;
   onEmpty: () => void;
   onRemove: () => void;
   /** True while this part's assign is in flight. */
   isAssigning?: boolean;
+  isRenaming?: boolean;
+  instrumentVocabulary: string[];
 }
 
-export function PartRow({ role, player, venue, onAssign, onEmpty, onRemove, isAssigning = false }: PartRowProps) {
+export function PartRow({
+  role,
+  player,
+  venue,
+  onAssign,
+  onRename,
+  onEmpty,
+  onRemove,
+  isAssigning = false,
+  isRenaming = false,
+  instrumentVocabulary,
+}: PartRowProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
 
   // Items carry no icon: RowActions promotes a first item's icon to a desktop shortcut button.
   const actions: RowAction[] = player
     ? [
         { label: 'Change player', onClick: () => setPickerOpen(true) },
         { label: 'Empty this part', onClick: onEmpty },
+        { label: 'Rename part', onClick: () => setRenameOpen(true), isPending: isRenaming },
         { label: 'Remove part', variant: 'destructive', onClick: onRemove },
       ]
-    : [{ label: 'Remove part', variant: 'destructive', onClick: onRemove }];
+    : [
+        { label: 'Rename part', onClick: () => setRenameOpen(true), isPending: isRenaming },
+        { label: 'Remove part', variant: 'destructive', onClick: onRemove },
+      ];
 
   return (
     <div className="grid min-h-12 grid-cols-[72px_1fr_44px] items-center border-t border-border">
@@ -94,6 +114,16 @@ export function PartRow({ role, player, venue, onAssign, onEmpty, onRemove, isAs
           triggerLabel={`Actions for the ${role} part`}
         />
       </span>
+      {renameOpen && (
+        <RenamePartDialog
+          open
+          role={role}
+          instrumentVocabulary={instrumentVocabulary}
+          isSaving={isRenaming}
+          onSave={onRename}
+          onClose={() => setRenameOpen(false)}
+        />
+      )}
     </div>
   );
 }

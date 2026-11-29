@@ -9,11 +9,9 @@ import type { PackageLineupChoice } from './lineupPickerData';
 // atom stays presentational. Chair CRUD + lineups are #884; assignChair/updateMemberStatus/
 // saveMemberFee are #885.
 //
-// #987 dropped three mutations along with the controls that drove them, on #983's resolved design:
-// `moveChair`/`updateChair` (a part row carries ONE action, so the sheet has no reorder and no
-// rename) and `removeMember` (no per-person remove — a player leaves by coming out of every part,
-// and the Players card is purely derived). The API routes all still exist; nothing on this surface
-// calls them. Flagged to the owner as a capability change, not a silent drop.
+// #987 dropped rename/reorder controls on #983's resolved design; #1061 restores them from the part
+// and package menus using the existing chair update endpoint. `removeMember` stays intentionally
+// absent — a player leaves by coming out of every part, and the Players card is purely derived.
 
 type Rollback = { prev?: BookingDetail };
 
@@ -80,6 +78,33 @@ export function useBandMutations(bookingId: string) {
     onError: () => toast({ title: 'Failed to add part. Please try again.', variant: 'destructive' }),
   });
 
+  const updateChair = useMutation({
+    mutationFn: ({ chairId, updates }: { chairId: string; updates: { role?: string; order?: number } }) =>
+      apiPatch(`/bookings/${bookingId}/chairs/${chairId}`, updates),
+    onSuccess: invalidateBooking,
+    onError: () => toast({ title: 'Failed to rename this part. Please try again.', variant: 'destructive' }),
+  });
+
+  const orderParts = useMutation({
+    mutationFn: async ({
+      orderedPartIds,
+    }: {
+      lineupId: string;
+      orderedPartIds: string[];
+    }) => {
+      const results = await Promise.allSettled(
+        orderedPartIds.map((chairId, index) =>
+          apiPatch(`/bookings/${bookingId}/chairs/${chairId}`, { order: index + 1 }),
+        ),
+      );
+      if (results.some((result) => result.status === 'rejected')) {
+        throw new Error('One or more part order updates failed.');
+      }
+    },
+    onSettled: invalidateBooking,
+    onError: () => toast({ title: 'Failed to save part order. Please try again.', variant: 'destructive' }),
+  });
+
   const removeChair = useMutation({
     mutationFn: (chairId: string) => apiDelete(`/bookings/${bookingId}/chairs/${chairId}`),
     onMutate: (chairId) =>
@@ -121,6 +146,8 @@ export function useBandMutations(bookingId: string) {
     setPackageLineup,
     removeLineup,
     addChair,
+    updateChair,
+    orderParts,
     removeChair,
     assignChair,
     updateMemberStatus,

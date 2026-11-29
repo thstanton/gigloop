@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, screen, userEvent } from 'storybook/test';
+import { expect, fn, screen, userEvent, within } from 'storybook/test';
 import { PartRow } from './PartRow';
 
 // #1059's part row (design contract, artboard 3): role in a fixed muted column, then the player as
@@ -14,8 +14,11 @@ const meta = {
     player: { contactId: 'c-ana', name: 'Ana Rossi', isSelf: false, waiting: false },
     venue: null,
     onAssign: fn(),
+    onRename: fn(async () => undefined),
     onEmpty: fn(),
     onRemove: fn(),
+    isRenaming: false,
+    instrumentVocabulary: ['Bass', 'Keys', 'Saxophone', 'Vocals'],
   },
 } satisfies Meta<typeof PartRow>;
 
@@ -49,14 +52,31 @@ export const You: Story = {
 };
 
 export const NeedsAPlayer: Story = {
-  name: 'An empty part is the amber "Needs a player" — and its ⋯ can only remove the part',
+  name: 'An empty part is the amber "Needs a player" — and its ⋯ can rename or remove it',
   args: { player: null },
   play: async ({ canvas, args }) => {
     await expect(canvas.getByRole('button', { name: /Needs a player/ })).toBeVisible();
     // Two triggers share the label (phone sheet / desktop dropdown); either opens the same items.
     await userEvent.click(canvas.getAllByRole('button', { name: 'Actions for the Bass part' })[0]);
+    await expect(screen.getByText('Rename part')).toBeVisible();
     await expect(screen.queryByText('Empty this part')).not.toBeInTheDocument();
     await userEvent.click(await screen.findByText('Remove part'));
     await expect(args.onRemove).toHaveBeenCalled();
+  },
+};
+
+export const RenamePart: Story = {
+  name: 'RenamePart — the part menu opens the role editor and saves the new role',
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Actions for the Bass part' })[0]);
+    await userEvent.click(await screen.findByText('Rename part'));
+
+    const dialog = within(screen.getByRole('dialog'));
+    const input = dialog.getByRole('textbox', { name: 'Part' });
+    await expect(input).toHaveValue('Bass');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Saxophone');
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await expect(args.onRename).toHaveBeenCalledWith('Saxophone');
   },
 };

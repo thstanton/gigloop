@@ -14,7 +14,7 @@ const meta = {
       { id: 'part-drums', role: 'Drums' },
     ],
     isSaving: false,
-    onSave: fn(),
+    onSave: fn(async () => undefined),
     onClose: fn(),
   },
 } satisfies Meta<typeof OrderPartsDialog>;

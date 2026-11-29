@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useDatalistId } from '@/lib/hooks/useDatalistId';
+import { OrderPartsDialog } from './OrderPartsDialog';
 import { PartRow, type PartRowPlayer } from './PartRow';
 import { countWord, type BandBlock as BandBlockData } from './bandParts';
 import type { BookingBandChair, BookingBandMember, Contact } from '@/types/api';
@@ -24,6 +25,10 @@ interface BandBlockProps {
   members: BookingBandMember[];
   venue: Contact | null;
   instrumentVocabulary: string[];
+  onRenamePart: (chairId: string, role: string) => Promise<unknown>;
+  renamingChairId: string | null;
+  onOrderParts: (lineupId: string, orderedPartIds: string[]) => Promise<unknown>;
+  orderingLineupId: string | null;
   /** The package-owned selector. The package-less booking keeps its template apply flow. */
   onChooseLineup: () => void;
   onRemoveLineup: (lineupId: string) => void;
@@ -148,6 +153,10 @@ export function BandBlock({
   members,
   venue,
   instrumentVocabulary,
+  onRenamePart,
+  renamingChairId,
+  onOrderParts,
+  orderingLineupId,
   onChooseLineup,
   onRemoveLineup,
   removingLineupId,
@@ -158,8 +167,36 @@ export function BandBlock({
   onRemoveChair,
 }: BandBlockProps) {
   const [showParts, setShowParts] = useState(false);
+  const [orderingPartsOpen, setOrderingPartsOpen] = useState(false);
   const { lineup, lineupName, parts, toFill, sameAs, alsoPlays } = block;
+  const lineupId = lineup?.id ?? null;
   const repeated = sameAs !== null && !showParts;
+  const lineupActions = [
+    ...(block.kind === 'package' && parts.length > 1
+      ? [{
+          label: 'Order parts…',
+          isPending: lineupId !== null && orderingLineupId === lineupId,
+          onClick: () => setOrderingPartsOpen(true),
+        }]
+      : []),
+    {
+      label: 'Remove lineup',
+      variant: 'destructive' as const,
+      isPending: lineupId !== null && removingLineupId === lineupId,
+      confirmation: {
+        title: `Remove ${lineupName}?`,
+        description:
+          (alsoPlays.length > 0
+            ? `It plays ${alsoPlays.join(' and ')} too, so it goes from there as well. `
+            : '') +
+          'Their parts go with them. Anyone playing only in this lineup comes off the gig; ' +
+          'anyone who also plays in another lineup keeps that part, their invitation and their confirmation.',
+      },
+      onClick: () => {
+        if (lineup) onRemoveLineup(lineup.id);
+      },
+    },
+  ];
 
   return (
     <section className="rounded-lg border border-border bg-background px-3.5 pt-3.5" aria-label={block.title}>
@@ -172,23 +209,7 @@ export function BandBlock({
               ellipsis
               label={block.title}
               triggerLabel={`Actions for ${block.title}`}
-              actions={[
-                {
-                  label: 'Remove lineup',
-                  variant: 'destructive',
-                  isPending: removingLineupId === lineup.id,
-                  confirmation: {
-                    title: `Remove ${lineupName}?`,
-                    description:
-                      (alsoPlays.length > 0
-                        ? `It plays ${alsoPlays.join(' and ')} too, so it goes from there as well. `
-                        : '') +
-                      'Their parts go with them. Anyone playing only in this lineup comes off the gig; ' +
-                      'anyone who also plays in another lineup keeps that part, their invitation and their confirmation.',
-                  },
-                  onClick: () => onRemoveLineup(lineup.id),
-                },
-              ]}
+              actions={lineupActions}
             />
           </span>
         )}
@@ -223,9 +244,12 @@ export function BandBlock({
               player={playerOf(chair, members)}
               venue={venue}
               onAssign={(contactId) => onAssignChair(chair.id, contactId)}
+              onRename={(role) => onRenamePart(chair.id, role)}
               onEmpty={() => onAssignChair(chair.id, null)}
               onRemove={() => onRemoveChair(chair.id)}
               isAssigning={assigningChairId === chair.id}
+              isRenaming={renamingChairId === chair.id}
+              instrumentVocabulary={instrumentVocabulary}
             />
           ))}
           {sameAs !== null && (
@@ -249,6 +273,16 @@ export function BandBlock({
             />
           )}
         </>
+      )}
+      {orderingPartsOpen && lineup && block.kind === 'package' && (
+        <OrderPartsDialog
+          open
+          lineupLabel={lineupName ?? 'Lineup'}
+          parts={parts.map(({ id, role }) => ({ id, role }))}
+          isSaving={orderingLineupId === lineup.id}
+          onSave={(orderedPartIds) => onOrderParts(lineup.id, orderedPartIds)}
+          onClose={() => setOrderingPartsOpen(false)}
+        />
       )}
     </section>
   );

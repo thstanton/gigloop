@@ -35,6 +35,8 @@ export function BandSheet({ bookingId, lineups, chairs, members = [], packages, 
   const {
     applyLineup,
     setPackageLineup,
+    updateChair,
+    orderParts,
     removeLineup,
     addChair,
     removeChair,
@@ -65,6 +67,10 @@ export function BandSheet({ bookingId, lineups, chairs, members = [], packages, 
               isSettingPackageLineup={setPackageLineup.isPending}
               onApplyLineup={(lineupTemplateId, packageIds) => applyLineup.mutate({ lineupTemplateId, packageIds })}
               isApplyingLineup={applyLineup.isPending}
+              onRenamePart={(chairId, role) => updateChair.mutateAsync({ chairId, updates: { role } })}
+              renamingChairId={updateChair.isPending ? (updateChair.variables?.chairId ?? null) : null}
+              onOrderParts={(lineupId, orderedPartIds) => orderParts.mutateAsync({ lineupId, orderedPartIds })}
+              orderingLineupId={orderParts.isPending ? (orderParts.variables?.lineupId ?? null) : null}
               onRemoveLineup={(lineupId) => removeLineup.mutate(lineupId)}
               removingLineupId={removeLineup.isPending ? (removeLineup.variables ?? null) : null}
               onAddChair={(role, lineupId) => addChair.mutate({ role, lineupId })}

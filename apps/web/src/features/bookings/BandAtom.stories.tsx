@@ -119,6 +119,10 @@ const meta = {
     isApplyingLineup: false,
     onSetPackageLineup: fn(async () => undefined),
     isSettingPackageLineup: false,
+    onRenamePart: fn(async () => undefined),
+    renamingChairId: null,
+    onOrderParts: fn(async () => undefined),
+    orderingLineupId: null,
     onRemoveLineup: fn(),
     removingLineupId: null,
     onAddChair: fn(),
@@ -180,7 +184,7 @@ export const FullGig: Story = {
 
 // ── PartMenuOpen · artboard 3 ────────────────────────────────────────────────
 export const PartMenuOpen: Story = {
-  name: 'PartMenuOpen — a part’s ⋯: Change player, Empty this part, then Remove part',
+  name: 'PartMenuOpen — a part’s ⋯: change player, empty, rename, or remove',
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     // Two triggers share the label (a phone sheet and a desktop dropdown; only CSS hides one), so
@@ -189,12 +193,42 @@ export const PartMenuOpen: Story = {
 
     await expect(await screen.findByText('Change player')).toBeVisible();
     await expect(screen.getByText('Empty this part')).toBeVisible();
+    await expect(screen.getByText('Rename part')).toBeVisible();
     await expect(screen.getByText('Remove part')).toBeVisible();
-    // A7 (#1061) adds Rename; it is not part of this ticket.
-    await expect(screen.queryByText(/rename/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByText('Empty this part'));
     await expect(args.onAssignChair).toHaveBeenCalledWith('ch-guitar', null);
+  },
+};
+
+export const OrderParts: Story = {
+  name: 'OrderParts — a package block menu reorders its parts with arrows',
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getAllByRole('button', { name: 'Actions for Evening' })[0]);
+    await userEvent.click(await screen.findByText('Order parts…'));
+
+    const dialog = within(await screen.findByRole('dialog'));
+    const list = dialog.getByRole('list');
+    const roles = () =>
+      within(list).getAllByRole('listitem').map((item) => item.querySelector('span')?.textContent);
+    await expect(dialog.getByRole('heading', { name: 'Order parts — 5-piece' })).toBeVisible();
+    await expect(roles()).toEqual(['Keys', 'Bass', 'Sax', 'Guitar', 'Drums']);
+    await expect(dialog.queryByRole('button', { name: /drag/i })).not.toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Move Sax up' }));
+    await expect(roles()).toEqual(['Keys', 'Sax', 'Bass', 'Guitar', 'Drums']);
+    await expect(args.onOrderParts).not.toHaveBeenCalled();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Save order' }));
+    await expect(args.onOrderParts).toHaveBeenCalledWith('lu-five', [
+      'ch-e-keys',
+      'ch-e-sax',
+      'ch-e-bass',
+      'ch-guitar',
+      'ch-drums',
+    ]);
   },
 };
 

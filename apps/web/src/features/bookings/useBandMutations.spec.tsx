@@ -201,6 +201,52 @@ describe('useBandMutations — optimistic updates', () => {
     );
   });
 
+  it('updateChair PATCHes the existing chair endpoint to rename a part', async () => {
+    vi.mocked(apiPatch).mockResolvedValue({});
+    const { result } = setup();
+
+    result.current.updateChair.mutate({ chairId: 'ch-a', updates: { role: 'Saxophone' } });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/chairs/ch-a', { role: 'Saxophone' }),
+    );
+  });
+
+  it('orderParts saves the ordered positions through the existing chair endpoint', async () => {
+    vi.mocked(apiPatch).mockResolvedValue({});
+    const { result } = setup();
+
+    result.current.orderParts.mutate({
+      lineupId: 'lu1',
+      orderedPartIds: ['ch-b', 'ch-a'],
+    });
+
+    await waitFor(() => {
+      expect(apiPatch).toHaveBeenNthCalledWith(1, '/bookings/b1/chairs/ch-b', { order: 1 });
+      expect(apiPatch).toHaveBeenNthCalledWith(2, '/bookings/b1/chairs/ch-a', { order: 2 });
+    });
+  });
+
+  it('orderParts reports a failed position update and still waits for all updates to settle', async () => {
+    vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
+    const { result } = setup();
+
+    result.current.orderParts.mutate({
+      lineupId: 'lu1',
+      orderedPartIds: ['ch-b', 'ch-a'],
+    });
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to save part order. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
+    );
+    expect(apiPatch).toHaveBeenCalledTimes(2);
+  });
+
   it('updateMemberStatus PATCHes the member endpoint with the new status', async () => {
     vi.mocked(apiPatch).mockResolvedValue({});
     const { result } = setupWithMember();
