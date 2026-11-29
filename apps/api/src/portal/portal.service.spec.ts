@@ -460,8 +460,12 @@ describe('PortalService.getBookingData (visibility outputs)', () => {
     const result = await service.getBookingData(token);
 
     expect(result.contractStatus).toBe('SENT');
-    expect(result.signedContractUrl).not.toBeNull();
+    expect(result.signedContractUrl).toBe('/booking/portal-token/signed-contract');
     expect(result.documents.map((d) => d.type)).toEqual(['CONTRACT', 'INVOICE']);
+    expect(result.documents.map((d) => d.url)).toEqual([
+      '/booking/portal-token/documents/dc',
+      '/booking/portal-token/documents/di',
+    ]);
   });
 
   // ADR-0054 amendment (2026-08-18) / #848: a BookingSeries invoice document has `bookingId: null`

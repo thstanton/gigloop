@@ -50,6 +50,13 @@ export function getBandCallSheetUrl(token: string): string {
   return `${API_BASE_URL}/band/${token}/call-sheet`;
 }
 
+// Portal download paths are relative to the API root, unlike the old frontend-
+// origin-relative `/api/...` links. Use the same configured base as portal API
+// requests so deployed links reach the environment-specific API.
+export function getPortalDownloadUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 export function getContractContent(token: string): Promise<PortalContractData> {
   return portalGet<PortalContractData>(`/booking/${token}/contract`);
 }

@@ -2,7 +2,7 @@ import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { PreviewBanner } from './PreviewBanner';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Download, CheckCircle, Clock, Music, ClipboardCheck, Mail, Phone } from 'lucide-react';
-import { ApiError, getPortalData } from '../../lib/portalApi';
+import { ApiError, getPortalData, getPortalDownloadUrl } from '../../lib/portalApi';
 import { PortalLayout, getDisplayFontClass, isRomantic } from '../../layouts/PortalLayout';
 import { PACKAGE_ICON_MAP } from '../../lib/constants';
 import type { PortalData, PortalDocument, PortalPublicProfile, PortalBookingSet, PortalBookingFormat } from '../../types/api';
@@ -403,7 +403,7 @@ function BookingSummary({ data, musicSuccess, isPreview, previewFrom }: {
             {data.documents.map((doc: PortalDocument) => (
               <a
                 key={doc.id}
-                href={doc.url}
+                href={getPortalDownloadUrl(doc.url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`flex items-center gap-3 px-4 py-3 text-sm transition-opacity hover:opacity-70 ${bold ? 'text-white' : 'text-[#1a1a1a]'}`}

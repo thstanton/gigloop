@@ -1174,9 +1174,10 @@ export interface PortalDocument {
   id: string;
   type: 'CONTRACT' | 'INVOICE' | 'SONG_LIST';
   label: string;
-  // Access-controlled app route (/api/booking/:token/documents/:id), NOT a public
-  // URL. Usable directly as an <a href> — the portalToken in the path is the auth
-  // and the endpoint 302s to storage after re-checking visibility (ADR-0059 / #655).
+  // API-root-relative access-controlled route (/booking/:token/documents/:id),
+  // NOT a public URL. Prefix with the configured API base before using as an
+  // <a href>; the portalToken in the path is auth and the endpoint 302s to
+  // storage after re-checking visibility (ADR-0059 / #655).
   url: string;
   createdAt: string;
 }
@@ -1204,8 +1205,9 @@ export interface MusicFormResponse {
 export interface PortalData {
   booking: PortalBooking;
   publicProfile: PortalPublicProfile;
-  // Access-controlled app route (/api/booking/:token/signed-contract), NOT a public
-  // URL — same contract as PortalDocument.url (ADR-0059 / #655).
+  // API-root-relative access-controlled route (/booking/:token/signed-contract),
+  // NOT a public URL — prefix with the configured API base before using as an
+  // <a href>. Same contract as PortalDocument.url (ADR-0059 / #655).
   signedContractUrl: string | null;
   documents: PortalDocument[];
   hasMusicForm: boolean;
