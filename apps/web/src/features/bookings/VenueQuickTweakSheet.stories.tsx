@@ -104,3 +104,40 @@ export const InlineCreateAndSave: Story = {
     expect(postCount).toBe(1);
   },
 };
+
+export const ShortViewportCanReachSave: Story = {
+  name: 'Reach Save in the expanded new-venue form on a short screen',
+  parameters: {
+    layout: 'fullscreen',
+    viewport: {
+      viewports: {
+        shortScreen: {
+          name: 'Short screen (1280×600)',
+          styles: { width: '1280px', height: '600px' },
+        },
+      },
+      defaultViewport: 'shortScreen',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole('tab', { name: /\+ new/i }));
+
+    const nameInput = await body.findByPlaceholderText('e.g. The O2 Arena');
+    await userEvent.type(nameInput, 'Jazz Club');
+    await userEvent.click(body.getByRole('button', { name: /add more venue details/i }));
+
+    const dialog = body.getByRole('dialog');
+    const saveButton = within(dialog).getByRole('button', { name: /^save$/i });
+    saveButton.scrollIntoView({ block: 'nearest' });
+
+    await expect(saveButton).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+    if (dialog.scrollHeight > dialog.clientHeight) {
+      expect(dialog.scrollTop).toBeGreaterThan(0);
+    } else {
+      // Happy DOM has no layout engine, so its scroll dimensions are zero.
+      expect(dialog).toHaveClass('overflow-y-auto');
+    }
+  },
+};
