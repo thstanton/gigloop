@@ -12,7 +12,7 @@ import { buildSongListDefinition, type SongListPdfData } from './song-list-docum
 import { buildCallSheetDefinition, type CallSheetPdfData } from './call-sheet-document';
 import { renderTiptapToPdfmake } from '../mail/tiptap-pdfmake';
 import { buildDocumentTitle, buildPdfHeader, buildPdfFooter } from './pdf-shared';
-import { buildLetterhead } from './letterhead';
+import { buildLetterhead, formatAddress, type PostalAddress } from './letterhead';
 import type { EmailContext } from '../mail/mail.service';
 import { substituteTiptapVariables } from '../mail/tiptap-substitute';
 import {
@@ -122,7 +122,7 @@ export type PreloadedInvoice = {
   dueDate: Date | null;
   isDeposit: boolean;
   bookingId: string | null;
-  billToContact: { name: string };
+  billToContact: { name: string } & PostalAddress;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   lineItems: Array<{ description: string; amount: any; order: number }>;
 };
@@ -221,6 +221,8 @@ export class DocumentsService {
       isDeposit: invoice.isDeposit,
 
       clientName: invoice.billToContact.name,
+      // Printed as on file at issue; the stored PDF is never regenerated (ADR-0042, #1096).
+      clientAddress: formatAddress(invoice.billToContact),
 
       lineItems: invoice.lineItems.map((item) => ({
         description: item.description,

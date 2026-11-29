@@ -23,6 +23,8 @@ export interface InvoicePdfData {
   isDeposit: boolean;
 
   clientName: string;
+  /** The bill-to contact's newline-separated address (formatAddress), or null when none is on file. */
+  clientAddress: string | null;
   lineItems: InvoiceLineItemData[];
   depositTotal: string | null;
 }
@@ -50,6 +52,18 @@ function metaRow(label: string, value: string): Content {
 }
 
 // ─── Section builders ─────────────────────────────────────────────────────────
+
+// #1096: the bill-to contact's name, then one row per address line. With no address, only the name.
+function buildBillTo(data: InvoicePdfData): Content {
+  const addressLines: Content[] = (data.clientAddress ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => ({ text: line }));
+  return {
+    stack: [{ text: data.clientName, style: 'clientName' }, ...addressLines],
+    margin: [0, 0, 0, 24],
+  };
+}
 
 function totalRow(label: string, value: string, style?: string): Content {
   return {
@@ -144,7 +158,7 @@ export function buildInvoiceDefinition(data: InvoicePdfData): TDocumentDefinitio
       buildDocumentTitle(invoiceTypeLabel),
       { columns: [{ text: '' }, { stack: metaRows, alignment: 'right' }], margin: [0, 0, 0, 12] },
       { text: 'Bill to', style: 'sectionLabel', margin: [0, 0, 0, 4] },
-      { text: data.clientName, style: 'clientName', margin: [0, 0, 0, 24] },
+      buildBillTo(data),
       {
         table: { widths: ['*', 80], headerRows: 1, body: tableBody },
         layout: {

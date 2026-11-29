@@ -6,6 +6,12 @@ jest.mock('../portal/portal-visibility', () => {
   const actual = jest.requireActual('../portal/portal-visibility');
   return { ...actual, resolveDocumentVisibility: jest.fn(actual.resolveDocumentVisibility) };
 });
+// Same wrap-the-real-function pattern: the invoice tests read the PdfData the service hands the
+// (pure) builder, while every PDF is still rendered for real.
+jest.mock('./invoice-document', () => {
+  const actual = jest.requireActual('./invoice-document');
+  return { ...actual, buildInvoiceDefinition: jest.fn(actual.buildInvoiceDefinition) };
+});
 
 import { DocumentsService, assertOwnAssetUrl } from './documents.service';
 import { DocumentsRepository } from './documents.repository';
@@ -13,6 +19,7 @@ import { StorageService } from '../storage/storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveDocumentVisibility } from '../portal/portal-visibility';
 import type { SongListPdfData } from './song-list-document';
+import { buildInvoiceDefinition } from './invoice-document';
 
 // SSRF guard for the server-side image fetch that embeds a musician's logo into a PDF.
 // logoUrl is user-settable, so the fetch must only ever hit our own R2 public bucket.
@@ -401,6 +408,69 @@ describe('DocumentsService.generateAndStoreSongListPdf (logo → data URL, #769)
     // ...and a real PDF was produced and stored, rather than the whole path throwing.
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
     expect(storage.putDocument).toHaveBeenCalledWith('song-lists/u1/b1.pdf', buffer, 'application/pdf');
+  });
+});
+
+// #1096: the issued invoice PDF's Bill to block carries the bill-to contact's address. Series
+// invoices are issued through the same builder with a preloaded, booking-less invoice.
+describe('DocumentsService.generateAndStoreInvoicePdf (bill-to address, #1096)', () => {
+  const billToContact = {
+    name: 'Hartley Events Ltd',
+    addressLine1: '5 High Street',
+    addressLine2: null,
+    city: 'Bath',
+    county: 'Somerset',
+    postcode: 'BA1 1AA',
+    country: 'GB',
+  };
+  const seriesInvoice = {
+    invoiceNumber: 'INV-007',
+    issueDate: new Date('2027-01-05'),
+    dueDate: null,
+    isDeposit: false,
+    bookingId: null,
+    billToContact,
+    lineItems: [{ description: 'Residency, January', amount: '600', order: 0 }],
+  };
+
+  function makeService() {
+    const prisma = {
+      publicProfile: {
+        findUnique: jest.fn().mockResolvedValue({ businessName: 'Test Musician', displayName: null, email: null, logoUrl: null, clientPortalConfig: null }),
+      },
+      userProfile: { findUnique: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const repo = {
+      findByInvoice: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'doc1' }),
+    } as unknown as DocumentsRepository;
+    const storage = { putDocument: jest.fn().mockResolvedValue(undefined) } as unknown as StorageService;
+    return new DocumentsService(prisma, repo, storage);
+  }
+
+  beforeEach(() => jest.mocked(buildInvoiceDefinition).mockClear());
+
+  it('prints a series invoice bill-to contact\'s address under the name', async () => {
+    await makeService().generateAndStoreInvoicePdf('u1', 'inv1', seriesInvoice);
+
+    expect(jest.mocked(buildInvoiceDefinition)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientName: 'Hartley Events Ltd',
+        clientAddress: '5 High Street\nBath\nSomerset\nBA1 1AA',
+      }),
+    );
+  });
+
+  it('prints only the name when the bill-to contact has no address', async () => {
+    const noAddress = {
+      ...seriesInvoice,
+      billToContact: { ...billToContact, addressLine1: null, city: null, county: null, postcode: null },
+    };
+    await makeService().generateAndStoreInvoicePdf('u1', 'inv1', noAddress);
+
+    expect(jest.mocked(buildInvoiceDefinition)).toHaveBeenCalledWith(
+      expect.objectContaining({ clientName: 'Hartley Events Ltd', clientAddress: null }),
+    );
   });
 });
 

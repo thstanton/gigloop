@@ -79,7 +79,9 @@ const seriesInvoice = {
   // The pair that matters: no booking owns it, so no booking-scoped list can reach it.
   bookingId: null,
   seriesId: 'ser1',
-  billToContactId: 'c1',
+  // Billed to the series customer, who is not this member booking's own customer (#847, #1096).
+  billToContactId: 'c2',
+  billToContact: { id: 'c2', name: 'Hotel X Ltd', addressLine1: null, addressLine2: null, city: null, county: null, postcode: null, country: 'GB' },
   lineItems: [
     { id: 'li1', description: 'May residency — week 1', amount: '1500.00', order: 0, sourceBookingId: 'b1' },
     { id: 'li2', description: 'May residency — week 2', amount: '1650.00', order: 1, sourceBookingId: 'b2' },
@@ -222,6 +224,32 @@ describe('BookingDetailSheets — resolving the acted-on invoice (#844)', () => 
     // list rather than a `stringContaining` matcher, which `/bookings/b1/invoices` confuses.
     const paths = vi.mocked(apiGet).mock.calls.map(([path]) => path);
     expect(paths.filter((path) => path.startsWith('/invoices/'))).toEqual([]);
+  });
+});
+
+// #1096: the bill-to address hint names the contact the invoice is actually billed to. Editing, that
+// is the invoice's own bill-to — for a series invoice the series customer, not this booking's.
+// Creating, it is the booking's customer, which the API defaults the bill-to to.
+describe('BookingDetailSheets — bill-to address hint (#1096)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("names and links the invoice's own bill-to contact when editing", async () => {
+    stubApi({ si1: seriesInvoice });
+    renderSheets('?sheet=invoice&invoiceId=si1');
+
+    const link = await screen.findByRole('link', { name: /Add Hotel X Ltd’s address to show it on the invoice/ });
+    expect(link).toHaveAttribute('href', '/admin/contacts/c2?edit=true');
+    expect(screen.queryByText(/Sarah Johnson’s address/)).not.toBeInTheDocument();
+  });
+
+  it("names the booking's customer when creating", async () => {
+    stubApi({});
+    renderSheets('?sheet=invoice');
+
+    const link = await screen.findByRole('link', { name: /Add Sarah Johnson’s address to show it on the invoice/ });
+    expect(link).toHaveAttribute('href', '/admin/contacts/c1?edit=true');
   });
 });
 
