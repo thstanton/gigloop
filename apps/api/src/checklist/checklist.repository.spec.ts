@@ -343,11 +343,15 @@ describe('ChecklistRepository — seedReminderItem (Module 4)', () => {
   const CREATED_AT = new Date('2025-01-01T00:00:00.000Z');
 
   beforeEach(() => {
+    // Seeding floors due dates at now (#1106); pin the clock at creation so rule dates stand.
+    jest.useFakeTimers().setSystemTime(CREATED_AT);
     prisma = makePrisma();
     repo = new ChecklistRepository(prisma as unknown as PrismaService);
     // $transaction(callback) runs the callback with the same mock as the tx client.
     prisma.$transaction.mockImplementation((cb: (tx: MockPrisma) => unknown) => cb(prisma));
   });
+
+  afterEach(() => jest.useRealTimers());
 
   it('is idempotent — returns the existing item without inserting when the key is present', async () => {
     prisma.bookingChecklistItem.findFirst.mockResolvedValue({ id: 'existing', key: 'add_venue' });
@@ -744,5 +748,60 @@ describe('ChecklistRepository — band checklist persistence (#900)', () => {
       data: { state: 'PENDING', completedAt: null },
     });
     expect(prisma.$transaction).toHaveBeenCalled();
+  });
+});
+
+describe('ChecklistRepository — due-date floor (#1106)', () => {
+  let repo: ChecklistRepository;
+  let prisma: MockPrisma;
+  const NOW = new Date('2025-02-25T12:00:00.000Z');
+  const CREATED_AT = new Date('2025-01-01T12:00:00.000Z');
+  const balanceRule = { basis: 'bookingDate', offsetDays: -14 };
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW);
+    prisma = makePrisma();
+    repo = new ChecklistRepository(prisma as unknown as PrismaService);
+    prisma.bookingChecklistItem.update.mockResolvedValue({});
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  const recomputedDueDate = () => prisma.bookingChecklistItem.update.mock.calls[0][0].data.dueDate as Date;
+
+  it('seeds a short-notice goal as due now rather than overdue', async () => {
+    prisma.bookingChecklistItem.create.mockResolvedValue({ id: 'g' });
+
+    await repo.seedChecklistItems(
+      'u1',
+      'b1',
+      [{ key: 'get_contract_signed', label: 'Get the contract signed', completedBy: 'USER', requiredForStatus: 'CONFIRMED', autoCompleteRule: null, dependsOn: [], dueDateRule: { basis: 'bookingDate', offsetDays: -60 } }],
+      new Date('2025-03-07T12:00:00.000Z'), // gig 10 days out
+      NOW,
+    );
+
+    expect(prisma.bookingChecklistItem.create.mock.calls[0][0].data.dueDate).toEqual(NOW);
+  });
+
+  it('keeps an already-overdue item overdue when the booking date moves later', async () => {
+    // Gig 1 Mar → balance due 15 Feb, 10 days overdue. Gig moves to 2 Mar → rule says 16 Feb.
+    prisma.bookingChecklistItem.findMany.mockResolvedValue([
+      { id: 'i1', dueDateRule: balanceRule, dueDate: new Date('2025-02-15T12:00:00.000Z') },
+    ]);
+
+    await repo.recomputeChecklistDueDates('b1', new Date('2025-03-02T12:00:00.000Z'), CREATED_AT);
+
+    expect(recomputedDueDate()).toEqual(new Date('2025-02-16T12:00:00.000Z'));
+  });
+
+  it('makes an item pulled into the past by a date change due now', async () => {
+    // Gig 1 Apr → balance due 18 Mar. Gig moves to 5 Mar → rule says 19 Feb, already past.
+    prisma.bookingChecklistItem.findMany.mockResolvedValue([
+      { id: 'i1', dueDateRule: balanceRule, dueDate: new Date('2025-03-18T12:00:00.000Z') },
+    ]);
+
+    await repo.recomputeChecklistDueDates('b1', new Date('2025-03-05T12:00:00.000Z'), CREATED_AT);
+
+    expect(recomputedDueDate()).toEqual(NOW);
   });
 });

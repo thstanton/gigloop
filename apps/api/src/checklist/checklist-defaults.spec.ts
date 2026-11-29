@@ -2,11 +2,13 @@ import {
   CHECKLIST_DEFAULTS,
   BAND_BRIEFED_GOAL_KEY,
   BAND_CHECKLIST_GOAL_KEY,
+  computeDueDate,
   computeReminderInsertOrder,
   disableBandChecklistGoals,
   dueDateRuleEqual,
   filterItemsByStartingStatus,
   getChecklistDefaults,
+  recomputeFloor,
   sparsifySystemOverrides,
   type ChecklistDefaultItem,
 } from './checklist-defaults';
@@ -672,5 +674,48 @@ describe('getChecklistDefaults read-merge (ADR-0060)', () => {
       withOverrides({ systemItemOverrides: [], customItems: [custom] }),
     );
     expect(merged[0].label).toBe('Untagged todo');
+  });
+});
+
+describe('computeDueDate floor (#1106)', () => {
+  const BOOKING_DATE = new Date('2025-06-01T12:00:00.000Z');
+  const CREATED_AT = new Date('2025-05-22T12:00:00.000Z');
+  const sixtyBefore = { basis: 'bookingDate' as const, offsetDays: -60 };
+
+  it('returns null when there is no rule', () => {
+    expect(computeDueDate(null, BOOKING_DATE, CREATED_AT, CREATED_AT)).toBeNull();
+  });
+
+  it('keeps a rule date that is not before the floor', () => {
+    const floor = new Date('2025-01-01T00:00:00.000Z');
+    const due = computeDueDate(sixtyBefore, BOOKING_DATE, CREATED_AT, floor);
+    expect(due!.getTime()).toBeGreaterThan(floor.getTime());
+  });
+
+  it('floors a rule date that would land in the past (short-notice booking)', () => {
+    const due = computeDueDate(sixtyBefore, BOOKING_DATE, CREATED_AT, CREATED_AT);
+    expect(due).toEqual(CREATED_AT);
+  });
+
+  it('applies no floor when none is given', () => {
+    const due = computeDueDate(sixtyBefore, BOOKING_DATE, CREATED_AT);
+    expect(due!.getTime()).toBeLessThan(CREATED_AT.getTime());
+  });
+});
+
+describe('recomputeFloor (#1106)', () => {
+  const NOW = new Date('2025-02-25T12:00:00.000Z');
+
+  it('is the current dueDate when that is already past (overdue stays overdue)', () => {
+    const overdue = new Date('2025-02-15T12:00:00.000Z');
+    expect(recomputeFloor(NOW, overdue)).toEqual(overdue);
+  });
+
+  it('is now when the current dueDate is still in the future', () => {
+    expect(recomputeFloor(NOW, new Date('2025-03-18T12:00:00.000Z'))).toEqual(NOW);
+  });
+
+  it('is now when there is no current dueDate', () => {
+    expect(recomputeFloor(NOW, null)).toEqual(NOW);
   });
 });
