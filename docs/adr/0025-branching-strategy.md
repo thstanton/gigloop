@@ -4,7 +4,8 @@
 Accepted  
 **Amended:** 2026-06-01 — "one branch per feature" made explicit and enforced; the "open a PR per branch, immediately start the next" guidance is withdrawn. See "Amendment 2026-06-01" below and ADR-0030.  
 **Amended:** 2026-06-05 — Persistent `release` branch introduced as a staging gate. Integration tests moved to `release → main` PRs only. See "Amendment 2026-06-05" below.  
-**Amended:** 2026-06-06 — `release` branch retired; single-tier model restored. See "Amendment 2026-06-06" below.
+**Amended:** 2026-06-06 — `release` branch retired; single-tier model restored. See "Amendment 2026-06-06" below.  
+**Amended:** 2026-11-29 by **ADR-0086**. The 2026-06-01 "no sibling branches" rule is narrowed to its real hazard: dependent branches each **squash-merged into `main`**. `/implement-spec`'s per-ticket branches merge into an integration branch with normal merges and never reach `main`, so they're allowed. "Sub-issues are commits" and `Closes #N` are replaced by ADR-0086 §6.
 
 ## Amendment (2026-06-06): single-tier model restored; integration tests informational
 
