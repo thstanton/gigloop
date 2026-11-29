@@ -112,6 +112,29 @@ const mockDepositTemplate: Template = {
   content: {},
 };
 
+const mockContractCoverTemplate: Template = {
+  id: 'tpl-contract',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  name: 'Contract email',
+  builtInType: 'contract_cover',
+  content: {},
+};
+
+const mockContractAndDepositTemplate: Template = {
+  ...mockContractCoverTemplate,
+  id: 'tpl-contract-deposit',
+  name: 'Contract & deposit email',
+  builtInType: 'contract_and_deposit_cover',
+};
+
+const mockContractReceivedTemplate: Template = {
+  ...mockContractCoverTemplate,
+  id: 'tpl-contract-received',
+  name: 'Contract received',
+  builtInType: 'contract_received',
+};
+
 const mockRenderResult = {
   subject: 'Booking Confirmation - Summer Wedding',
   body: '<p>Dear Sarah,</p>',
@@ -175,6 +198,43 @@ function ResendWrapper({ status }: { status: 'DRAFT' | 'SENT' | 'PAID' | 'VOID' 
         defaultPaymentTermsDays={undefined}
         open={open}
         onOpenChange={setOpen}
+        onCreateContract={() => {}}
+        creatingContract={false}
+        createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
+      />
+    </QueryClientProvider>
+  );
+}
+
+function ContractResendWrapper({
+  status,
+  initialTemplateType,
+}: {
+  status: 'SENT' | 'SIGNED';
+  initialTemplateType?: string;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <QueryClientProvider client={makeClient()}>
+      <ComposeEmailSheet
+        bookingId="b1"
+        booking={{
+          ...mockBooking,
+          activeContract: {
+            id: 'contract-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            status,
+            content: { type: 'doc', content: [{ type: 'text', text: 'Agreed terms' }] },
+            signedAt: status === 'SIGNED' ? '2026-01-03T00:00:00Z' : null,
+          },
+        }}
+        invoices={[]}
+        checklist={[]}
+        defaultPaymentTermsDays={undefined}
+        open={open}
+        onOpenChange={setOpen}
+        initialTemplateType={initialTemplateType}
         onCreateContract={() => {}}
         creatingContract={false}
         createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
@@ -335,6 +395,51 @@ describe('ComposeEmailSheet — manually selected invoice resend', () => {
     await act(async () => {
       completeSend?.();
     });
+  });
+});
+
+describe('ComposeEmailSheet — contract resend', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { apiGet, apiPostVoid } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') {
+        return Promise.resolve([
+          mockContractCoverTemplate,
+          mockContractAndDepositTemplate,
+          mockContractReceivedTemplate,
+        ]);
+      }
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockResolvedValue(undefined);
+  });
+
+  it.each([
+    { status: 'SENT' as const, templateType: 'contract_cover' },
+    { status: 'SIGNED' as const, templateType: 'contract_received' },
+  ])('shows resend state for the $status contract template', async ({ status, templateType }) => {
+    render(<ContractResendWrapper status={status} initialTemplateType={templateType} />);
+
+    expect(
+      await screen.findByText('This contract was already sent — sending again will resend the portal link.'),
+    ).toBeInTheDocument();
+    const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(resendButton).toBeEnabled());
+  });
+
+  it('shows resend state when a contract template is chosen manually', async () => {
+    const user = userEvent.setup();
+    render(<ContractResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Contract & deposit email' }));
+
+    expect(
+      await screen.findByText('This contract was already sent — sending again will resend the portal link.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^resend$/i })).toBeInTheDocument();
   });
 });
 

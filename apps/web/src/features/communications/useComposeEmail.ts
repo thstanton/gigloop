@@ -13,6 +13,7 @@ import {
   getInvoiceForTemplate,
   getInvoiceSendBlockedReason,
   getAttachmentState,
+  isContractResend,
   isInvoiceResend,
   isInvoiceBearingTemplate,
   isComposableEmailTemplate,
@@ -62,6 +63,7 @@ export interface ComposeEmailViewModel {
   setSelectedTemplateId: (id: string) => void;
   attachmentState: AttachmentState;
   isResend: boolean;
+  resendNote: string | null;
   showDateFields: boolean;
   formIssueDate: string;
   setFormIssueDate: (value: string) => void;
@@ -162,7 +164,14 @@ export function useComposeEmail({
   // target that carried it rather than searching a list it can never be in (#844).
   const invoiceForSend = getInvoiceForTemplate(selectedType, invoices, series);
   const attachmentState = getAttachmentState(selectedType, invoices, series);
-  const isResend = isInvoiceResend(invoiceForSend);
+  const isContractEmailResend = isContractResend(selectedType, booking.activeContract);
+  const isResend = isInvoiceResend(invoiceForSend) || isContractEmailResend;
+  let resendNote: string | null = null;
+  if (isContractEmailResend) {
+    resendNote = 'This contract was already sent — sending again will resend the portal link.';
+  } else if (isInvoiceResend(invoiceForSend)) {
+    resendNote = 'This invoice was already sent — sending again will resend it.';
+  }
   // Route to invoice send endpoint for any non-void invoice template (ISSUED or DRAFT).
   const isInvoiceEmail = !!invoiceId;
   const invoiceSendBlockedReason = getInvoiceSendBlockedReason(invoiceForSend?.status);
@@ -286,6 +295,7 @@ export function useComposeEmail({
     setSelectedTemplateId,
     attachmentState,
     isResend,
+    resendNote,
     showDateFields,
     formIssueDate,
     setFormIssueDate,

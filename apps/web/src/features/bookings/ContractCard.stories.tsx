@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import ContractCard from './ContractCard';
 import type { BookingDetail, Document } from '@/types/api';
@@ -60,6 +60,8 @@ const meta = {
     onEdit: noop,
     onPreview: noop,
     onSend: noop,
+    onResend: fn(),
+    contractShortcutType: 'contract_cover',
     onVoid: noop,
     onDelete: noop,
     documents: [],
@@ -102,6 +104,8 @@ export const Draft: Story = {
 
 export const Sent: Story = {
   args: {
+    onResend: fn(),
+    contractShortcutType: 'contract_and_deposit_cover',
     booking: {
       ...baseBooking,
       activeContract: {
@@ -119,11 +123,15 @@ export const Sent: Story = {
     await expect(canvas.getByText('Sent')).toBeVisible();
     await expect(canvas.getByLabelText('Preview')).toBeVisible();
     await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
+    await userEvent.click(canvas.getByLabelText('More actions'));
+    await userEvent.click(await within(document.body).findByText('Resend'));
+    await expect(args.onResend).toHaveBeenCalledWith('contract_and_deposit_cover');
   },
 };
 
 export const Signed: Story = {
   args: {
+    onResend: fn(),
     booking: {
       ...baseBooking,
       activeContract: {
@@ -141,6 +149,9 @@ export const Signed: Story = {
     await expect(canvas.getByText('Signed')).toBeVisible();
     await expect(canvas.getByLabelText('Preview')).toBeVisible();
     await expect(canvas.getByLabelText('More actions')).toBeVisible();
+    await userEvent.click(canvas.getByLabelText('More actions'));
+    await userEvent.click(await within(document.body).findByText('Resend'));
+    await expect(args.onResend).toHaveBeenCalledWith('contract_received');
   },
 };
 
@@ -165,6 +176,8 @@ export const Void: Story = {
     // composited over VOID's own bg-muted/20 wash fails AA contrast.
     await expect(voidPill).toHaveClass('text-void');
     await expect(canvas.getByText('Create contract')).toBeVisible();
+    await expect(canvas.queryByLabelText('Actions')).not.toBeInTheDocument();
+    await expect(canvas.queryByLabelText('More actions')).not.toBeInTheDocument();
   },
 };
 

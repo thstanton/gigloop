@@ -277,11 +277,7 @@ function ComposeEmailSheetBody(props: Props) {
         {vm.invoiceSendBlockedReason && (
           <p className="text-sm text-status-cancelled">{vm.invoiceSendBlockedReason}</p>
         )}
-        {vm.isResend && (
-          <p className="text-sm text-muted">
-            This invoice was already sent — sending again will resend it.
-          </p>
-        )}
+        {vm.resendNote && <p className="text-sm text-muted">{vm.resendNote}</p>}
         {vm.showDateFields && (
           <InvoiceDateFields
             issueDate={vm.formIssueDate}

@@ -137,6 +137,15 @@ export function isInvoiceResend(invoice: Invoice | undefined): boolean {
   return invoice?.status === 'SENT' || invoice?.status === 'PAID';
 }
 
+/** True when a contract email is being sent for a contract that has already been sent or signed. */
+export function isContractResend(
+  type: BuiltInTemplateType | null,
+  contract: Contract | null,
+): boolean {
+  const isContractEmail = type?.startsWith('contract_') ?? false;
+  return isContractEmail && (contract?.status === 'SENT' || contract?.status === 'SIGNED');
+}
+
 /** Inline explanation for invoice states that cannot be sent. */
 export function getInvoiceSendBlockedReason(status: Invoice['status'] | undefined): string | null {
   if (status === 'DRAFT') return 'Issue this invoice before sending';

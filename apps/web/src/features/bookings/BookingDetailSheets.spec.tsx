@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookingDetailSheets } from './BookingDetailSheets';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPostVoid } from '@/lib/api';
 import { toast } from '@/lib/hooks/use-toast';
 import type { Invoice } from '@/types/api';
 
@@ -26,6 +27,16 @@ import type { Invoice } from '@/types/api';
 
 vi.mock('@clerk/react', () => ({
   useAuth: () => ({ isLoaded: true }),
+}));
+
+vi.mock('@tiptap/react', () => ({
+  useEditor: vi.fn(() => ({
+    commands: { setContent: vi.fn() },
+    getHTML: vi.fn(() => '<p>Contract email</p>'),
+    destroy: vi.fn(),
+    isDestroyed: false,
+  })),
+  EditorContent: () => null,
 }));
 
 vi.mock('@/lib/hooks/use-toast', () => ({
@@ -52,6 +63,7 @@ vi.mock('@/lib/api', async () => {
 });
 
 const BOOKING_ID = 'b1';
+let contractStatusForTest = 'SENT';
 
 const seriesInvoice = {
   id: 'si1',
@@ -134,6 +146,7 @@ function renderSheets(search: string) {
 describe('BookingDetailSheets — resolving the acted-on invoice (#844)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    contractStatusForTest = 'SENT';
   });
 
   it('opens Edit on a series invoice with its real line items, not an empty create form', async () => {
@@ -251,5 +264,90 @@ describe('BookingDetailSheets — series compose with no invoice to send (#847)'
 
     await waitFor(() => expect(vi.mocked(apiGet)).toHaveBeenCalledWith(`/bookings/${BOOKING_ID}`));
     expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('BookingDetailSheets — contract email send versus contract transition', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const contractTemplate = {
+      id: 'tpl-contract',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      name: 'Contract email',
+      builtInType: 'contract_cover',
+      content: {},
+    };
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') return Promise.resolve([contractTemplate] as never);
+      if (path.includes('/communications/render')) {
+        return Promise.resolve({
+          subject: 'Your contract',
+          body: '<p>Please review and sign in the portal.</p>',
+          missingVariables: [],
+        } as never);
+      }
+      if (path === `/bookings/${BOOKING_ID}`) {
+        const status = contractStatusForTest;
+        return Promise.resolve({
+          ...booking,
+          customer: { ...booking.customer, email: 'sarah@example.com' },
+          activeContract: {
+            id: 'contract-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            status,
+            content: { type: 'doc', content: [{ type: 'text', text: 'Agreed terms' }] },
+            signedAt: status === 'SIGNED' ? '2026-01-03T00:00:00Z' : null,
+          },
+          hasMusicFormConfig: false,
+          portalVisibility: { contract: { visible: true }, musicForm: null },
+          seriesId: null,
+          series: null,
+        } as never);
+      }
+      if (path === '/me') return Promise.resolve({ depositPercentage: null } as never);
+      return Promise.resolve([] as never);
+    });
+    vi.mocked(apiPostVoid).mockResolvedValue(undefined);
+  });
+
+  it.each(['SENT', 'SIGNED'])(
+    'resending a %s contract sends a Communication without invoking the contract transition',
+    async (status) => {
+      const user = userEvent.setup();
+      contractStatusForTest = status;
+      renderSheets('?sheet=compose&templateType=contract_cover');
+
+      const sendButton = await screen.findByRole('button', { name: /^resend$/i });
+      await waitFor(() => expect(sendButton).toBeEnabled());
+      await user.click(sendButton);
+
+      await waitFor(() => {
+        expect(apiPostVoid).toHaveBeenCalledWith(
+          `/bookings/${BOOKING_ID}/communications/send`,
+          expect.objectContaining({ templateId: 'tpl-contract' }),
+        );
+      });
+      expect(apiPostVoid).not.toHaveBeenCalledWith(`/bookings/${BOOKING_ID}/contracts/contract-1/send`, {});
+    },
+  );
+
+  it('keeps the DRAFT contract transition after a contract email is sent', async () => {
+    const user = userEvent.setup();
+    contractStatusForTest = 'DRAFT';
+    renderSheets('?sheet=compose&templateType=contract_cover');
+
+    const sendButton = await screen.findByRole('button', { name: /^send$/i });
+    await waitFor(() => expect(sendButton).toBeEnabled());
+    await user.click(sendButton);
+
+    await waitFor(() => {
+      expect(apiPostVoid).toHaveBeenCalledWith(`/bookings/${BOOKING_ID}/contracts/contract-1/send`, {});
+    });
+    expect(apiPostVoid).toHaveBeenCalledWith(
+      `/bookings/${BOOKING_ID}/communications/send`,
+      expect.objectContaining({ templateId: 'tpl-contract' }),
+    );
   });
 });

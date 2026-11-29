@@ -191,6 +191,8 @@ function DesktopBookingSidebar({ data, actions }: Readonly<{ data: DesktopBookin
           onEdit={() => setSearchParams({ sheet: 'contract' })}
           onPreview={() => setSearchParams({ sheet: 'contract', readOnly: 'true' })}
           onSend={() => openCompose(contractShortcutType)}
+          onResend={(templateType) => openCompose(templateType)}
+          contractShortcutType={contractShortcutType}
           onVoid={(confirmSignedVoid) => {
             const contractId = booking.activeContract?.id;
             if (contractId) contractActions.voidContract({ contractId, confirmSignedVoid });
