@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOOKING_STATUS_LABELS,
+  BAND_MEMBER_ANSWER_GROUP,
+  BAND_MEMBER_ANSWER_GROUP_ORDER,
+  BAND_MEMBER_STATUS_ORDER,
   CREATABLE_BOOKING_STATUSES,
   FORWARD_STATUSES,
   INVOICE_OVERDUE_TOKENS,
@@ -310,5 +313,18 @@ describe('musician figures table', () => {
     for (const cls of Object.values(MUSICIAN_DARK_CLASSES)) {
       expect(cls === '' || /^dark:[a-z-]+$/.test(cls)).toBe(true);
     }
+  });
+});
+
+describe('band member answer groups', () => {
+  it('covers each answer group once in reverse first-seen status-table order', () => {
+    const groupsInStatusOrder = [
+      ...new Set(BAND_MEMBER_STATUS_ORDER.map((status) => BAND_MEMBER_ANSWER_GROUP[status])),
+    ];
+    const expectedOrder = [...groupsInStatusOrder].reverse();
+
+    expect(new Set(BAND_MEMBER_ANSWER_GROUP_ORDER).size).toBe(BAND_MEMBER_ANSWER_GROUP_ORDER.length);
+    expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toEqual(expectedOrder);
+    expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toHaveLength(groupsInStatusOrder.length);
   });
 });

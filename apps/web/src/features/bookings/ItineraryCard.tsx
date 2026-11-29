@@ -35,20 +35,28 @@ function bandSummaryText(summary: PackageBandSummary): { text: string; emphasise
   switch (summary.kind) {
     case 'you': return { text: 'you', emphasised: false };
     case 'allConfirmed': return { text: 'all confirmed', emphasised: false };
-    case 'waiting': return { text: `${summary.count} waiting`, emphasised: false };
     case 'sameAs': return { text: `same as ${summary.packageLabel}`, emphasised: false };
     case 'toFill': return { text: `${summary.count} still to fill`, emphasised: true };
   }
 }
 
 function PackageHeader({ pkg, band }: { pkg: BookingPackageSummary; band: PackageBand | null }) {
-  const summary = band ? bandSummaryText(band.summary) : null;
+  const summary = band?.summary ? bandSummaryText(band.summary) : null;
   // No lineup (band flag off, or "Decide later") keeps the header exactly as it was before #1056.
-  if (!band || !summary) {
+  if (!band) {
     return (
       <div className="flex items-center gap-1.5 pb-1 pt-2 text-xs font-medium text-muted">
         <FormatIcon icon={pkg.icon} size={14} />
         {pkg.label}
+      </div>
+    );
+  }
+  if (!summary) {
+    return (
+      <div className="flex items-center gap-1.5 pb-1 pt-2 text-xs">
+        <FormatIcon icon={pkg.icon} size={14} />
+        <span className="font-semibold text-foreground">{pkg.label}</span>
+        <span className="text-muted">· {band.name}</span>
       </div>
     );
   }

@@ -403,15 +403,11 @@ export const BAND_MEMBER_STATUS_LABELS = column(BAND_MEMBER_STATUSES, 'label');
 
 export const BAND_MEMBER_ANSWER_GROUP = column(BAND_MEMBER_STATUSES, 'answerGroup');
 
-// Order the Players card's groups appear in (#1057): what is settled first, what needs the
-// musician's attention last. Explicit, not derived from the status table — that table is ordered by
-// the lifecycle (Added → Invited → Confirmed), which would put the settled group last. The coverage
-// check keeps a new group from being added to the table without a place here.
+// The Players card puts the most settled group first. Reverse the status table's first-seen group
+// order (Added → Invited → Confirmed), deduplicating the shared "Still to sort" group.
 export const BAND_MEMBER_ANSWER_GROUP_ORDER = [
-  'Confirmed',
-  'Waiting on',
-  'Still to sort',
-] as const satisfies readonly BandMemberAnswerGroup[];
+  ...new Set(BAND_MEMBER_STATUSES.map((row) => row.answerGroup)),
+].reverse();
 
 export type _BandMemberAnswerGroupCoverage = AssertNever<
   Exclude<BandMemberAnswerGroup, (typeof BAND_MEMBER_ANSWER_GROUP_ORDER)[number]>

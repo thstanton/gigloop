@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import ContactCombobox from './ContactCombobox';
+import { useContactPickerData } from './useContactPickerData';
 import type { Contact } from '@/types/api';
 
 interface ContactPickerProps {
@@ -24,6 +25,7 @@ export default function ContactPicker({
   disabled,
   disableCreate,
 }: ContactPickerProps) {
+  const pickerData = useContactPickerData();
   const arrange = useCallback(
     (contacts: Contact[]) => {
       if (!preferredRole) return contacts;
@@ -38,6 +40,7 @@ export default function ContactPicker({
 
   return (
     <ContactCombobox
+      {...pickerData}
       value={value}
       onChange={onChange}
       placeholder={placeholder}

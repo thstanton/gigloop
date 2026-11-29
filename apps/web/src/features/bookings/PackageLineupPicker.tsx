@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { joinSegments } from './bandParts';
 import type {
   AffectedPlayer,
   BookingLineupOption,
@@ -80,12 +81,6 @@ function choiceFromValue(value: string): PackageLineupChoice | null {
   return null;
 }
 
-function joinedNames(names: string[]): string {
-  if (names.length < 2) return names[0] ?? '';
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 function SwitchWarning({
   packageLabel,
   nextLineup,
@@ -120,10 +115,10 @@ function SwitchWarning({
         <div className="space-y-2 text-base text-foreground">
           {confirmedWhoStay.length > 0 && (
             <p>
-              {joinedNames(confirmedWhoStay.map((player) => player.name))}{' '}
+              {joinSegments(confirmedWhoStay.map((player) => player.name))}{' '}
               {confirmedWhoStay.length === 1 && confirmedWhoStay[0].name !== 'You' ? 'is' : 'are'} confirmed —{' '}
               {confirmedWhoStay.length === 1 && confirmedWhoStay[0].name === 'You' ? 'you' : 'they'} still play{' '}
-              {joinedNames([...new Set(confirmedWhoStay.flatMap((player) => player.remainingPackageLabels))])}.
+              {joinSegments([...new Set(confirmedWhoStay.flatMap((player) => player.remainingPackageLabels))])}.
             </p>
           )}
           {whoLeave.map((player) => (
@@ -134,7 +129,7 @@ function SwitchWarning({
           ))}
           {affectedPlayers.length > 0 && (
             <p className="text-sm text-muted">
-              {joinedNames(affectedPlayers.map((player) => player.name))} will no longer play {packageLabel}.
+              {joinSegments(affectedPlayers.map((player) => player.name))} will no longer play {packageLabel}.
             </p>
           )}
         </div>
@@ -213,7 +208,7 @@ export function PackageLineupPicker({
                         : `${lineup.label} — not playing anything yet`}
                     </span>
                     <span className="text-sm text-muted">
-                      {lineup.roles}{lineup.alsoPlays.length > 0 ? ` · also plays ${joinedNames(lineup.alsoPlays)}` : ''}
+                      {lineup.roles}{lineup.alsoPlays.length > 0 ? ` · also plays ${joinSegments(lineup.alsoPlays)}` : ''}
                     </span>
                   </span>
                 </SelectItem>

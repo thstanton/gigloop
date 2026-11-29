@@ -293,6 +293,32 @@ export const PackagelessGig: Story = {
   },
 };
 
+export const PackagelessMultipleLineups: Story = {
+  name: 'Packageless booking — multiple lineups and all their parts share one “The gig” block',
+  args: {
+    packages: [],
+    sets: [set('s1', null, '19:00', 1)],
+    lineups: [
+      { id: 'lu-solo', label: 'Solo', packageIds: [] },
+      { id: 'lu-trio', label: 'Trio', packageIds: [] },
+    ],
+    chairs: [
+      chair('c1', 'Vocals', 1, 'lu-solo', 'm-you'),
+      chair('c2', 'Keys', 1, 'lu-trio', 'm-ana'),
+      chair('c3', 'Bass', 2, 'lu-trio', 'm-ben'),
+    ],
+    members: [you, ana, ben],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    const gig = within(canvas.getByRole('region', { name: 'The gig' }));
+    await expect(gig.getByText('Vocals')).toBeVisible();
+    await expect(gig.getByText('Keys')).toBeVisible();
+    await expect(gig.getByText('Bass')).toBeVisible();
+  },
+};
+
 // ── ParkedLineup · artboard 3 ────────────────────────────────────────────────
 export const ParkedLineup: Story = {
   name: 'ParkedLineup — a parked lineup can be linked from a package picker',

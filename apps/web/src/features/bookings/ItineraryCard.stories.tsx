@@ -240,6 +240,29 @@ export const SharedLineup: Story = {
   },
 };
 
+export const FilledLineupWaitingOnAnswer: Story = {
+  name: 'A filled lineup with an unconfirmed player has no extra package-header waiting count',
+  args: {
+    logistics: null,
+    sets: [{ id: 'wait-set', order: 0, duration: 45, startTime: '19:00', label: null, packageId: 'pkg-wait' }],
+    packages: [{ id: 'pkg-wait', order: 0, label: 'Evening', icon: 'guitar' }],
+    bandLineups: [{ id: 'lu-wait', label: null, packageIds: ['pkg-wait'] }],
+    bandChairs: [
+      part('wait-keys', 'lu-wait', 1, 'Keys', 'ana'),
+      part('wait-bass', 'lu-wait', 2, 'Bass', 'dev'),
+    ],
+    bandMembers: [
+      bandMember('ana', 'Ana Ruiz'),
+      bandMember('dev', 'Dev Patel', 'INVITED'),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('· Duo')).toBeVisible();
+    await expect(canvas.getByText('Dev Patel · waiting')).toBeVisible();
+    await expect(canvas.queryByText('1 waiting')).not.toBeInTheDocument();
+  },
+};
+
 export const DecideLater: Story = {
   name: 'A package with no lineup ("Decide later") shows no lineup line',
   args: {

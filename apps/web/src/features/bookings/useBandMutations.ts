@@ -10,8 +10,8 @@ import type { PackageLineupChoice } from './lineupPickerData';
 // saveMemberFee are #885.
 //
 // #987 dropped rename/reorder controls on #983's resolved design; #1061 restores them from the part
-// and package menus using the existing chair update endpoint. `removeMember` stays intentionally
-// absent — a player leaves by coming out of every part, and the Players card is purely derived.
+// and package menus using the existing chair update endpoint. The Players card's "Take off this gig"
+// uses the atomic member removal route, which vacates every part and soft-removes the member together.
 
 type Rollback = { prev?: BookingDetail };
 
@@ -141,6 +141,12 @@ export function useBandMutations(bookingId: string) {
     onError: () => toast({ title: 'Failed to save fee. Please try again.', variant: 'destructive' }),
   });
 
+  const removeMember = useMutation({
+    mutationFn: (memberId: string) => apiDelete(`/bookings/${bookingId}/band-members/${memberId}`),
+    onSuccess: invalidateBooking,
+    onError: () => toast({ title: 'Failed to take player off this gig. Please try again.', variant: 'destructive' }),
+  });
+
   return {
     applyLineup,
     setPackageLineup,
@@ -152,5 +158,6 @@ export function useBandMutations(bookingId: string) {
     assignChair,
     updateMemberStatus,
     saveMemberFee,
+    removeMember,
   };
 }

@@ -37,8 +37,8 @@ export interface PlayerRowProps {
   onInvite: () => void;
   onChangeStatus: (status: BookingBandMemberStatus) => void;
   onSaveFee: (sessionFee: number | null) => void;
-  onTakeOff: () => void;
-  /** Temporary home for per-player sends until A4 (#1058) moves them to the card header. */
+  onTakeOff: () => void | Promise<void>;
+  /** Per-player messages stay in the menu; the band-wide batching proposal (#1058) was cancelled. */
   onComposeCommunication: (kind: BandCommunicationKind) => void;
 }
 
@@ -101,7 +101,7 @@ export function PlayerRow({
       },
       { label: 'Change fee', icon: <PoundSterling size={14} />, onClick: run(() => setEditingFee(true)) },
       { label: 'Change answer…', icon: <Pencil size={14} />, onClick: run(() => setDialog('answer')) },
-      // Temporary (A4 #1058 moves these to the card header).
+      // A4's band-wide batching proposal (#1058) was cancelled; keep these per-player actions here.
       { label: 'Send call sheet', icon: <FileText size={14} />, onClick: run(() => onComposeCommunication('call-sheet')) },
       { label: 'Send final details', icon: <ListChecks size={14} />, onClick: run(() => onComposeCommunication('final-details')) },
       { label: 'Take off this gig…', icon: <UserMinus size={14} />, variant: 'destructive' as const, onClick: run(() => setDialog('takeOff')) },
@@ -212,9 +212,13 @@ export function PlayerRow({
             <Button
               variant="destructive"
               disabled={isTakingOff}
-              onClick={() => {
-                onTakeOff();
-                setDialog(null);
+              onClick={async () => {
+                try {
+                  await onTakeOff();
+                  setDialog(null);
+                } catch {
+                  // The mutation surfaces the error; keep the confirmation open so it can be retried.
+                }
               }}
             >
               {isTakingOff ? 'Taking off…' : 'Take off this gig'}

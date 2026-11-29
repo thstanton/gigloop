@@ -40,12 +40,12 @@ export type PackageBandSummary =
   | { kind: 'you' }
   | { kind: 'allConfirmed' }
   | { kind: 'toFill'; count: number }
-  | { kind: 'waiting'; count: number }
   | { kind: 'sameAs'; packageLabel: string };
 
 export interface PackageBand {
   name: string;
-  summary: PackageBandSummary;
+  /** Null when every part is assigned but one or more players are still unconfirmed. */
+  summary: PackageBandSummary | null;
   /** Empty when the lineup is shared with an earlier package — its parts are listed once, there. */
   parts: BookingBandChair[];
 }
@@ -81,10 +81,11 @@ export function packageBand(
   const vacant = parts.filter((c) => c.memberId === null).length;
   const unconfirmed = parts.filter((c) => c.memberId !== null && memberOf(c)?.status !== 'CONFIRMED').length;
 
-  let summary: PackageBandSummary;
+  let summary: PackageBandSummary | null;
   if (vacant > 0) summary = { kind: 'toFill', count: vacant };
+  else if (parts.length === 0) summary = null;
   else if (parts.length === 1 && memberOf(parts[0])?.isSelf) summary = { kind: 'you' };
-  else if (unconfirmed > 0) summary = { kind: 'waiting', count: unconfirmed };
+  else if (unconfirmed > 0) summary = null;
   else summary = { kind: 'allConfirmed' };
   return { name, summary, parts };
 }
@@ -119,7 +120,7 @@ export interface BandBlock {
 }
 
 /**
- * #1059: the Band sheet's blocks — one per package in itinerary order, a "The gig" block on a
+ * #1059: the Band sheet's blocks — one per package in itinerary order, one "The gig" block on a
  * booking with no packages, and a "Not playing anything yet" block for each lineup linked to no
  * package. A lineup playing two packages appears in both; the parts are listed under the earliest.
  */
@@ -163,7 +164,12 @@ export function bandBlocks(
   const unlinked = lineups.filter((l) => l.packageIds.length === 0);
   if (ordered.length === 0) {
     if (unlinked.length === 0) return [make('gig', 'gig', 'The gig', null, null)];
-    return unlinked.map((l) => make('gig', `gig-${l.id}`, 'The gig', null, l));
+    if (unlinked.length === 1) return [make('gig', `gig-${unlinked[0].id}`, 'The gig', null, unlinked[0])];
+    const gig = make('gig', 'gig', 'The gig', null, null);
+    gig.lineupName = 'Add a lineup';
+    gig.parts = unlinked.flatMap((lineup) => partsOf(lineup.id, chairs));
+    gig.toFill = gig.parts.filter((chair) => chair.memberId === null).length;
+    return [gig];
   }
   return [
     ...ordered.map((p) =>
@@ -260,18 +266,23 @@ export function packageLabelsFor(packageIds: string[], packages: BookingPackageS
 /**
  * #1057 (ADR-0084 §2): the Players card's meta line, "{roles} · {packages played}". Roles are the
  * distinct parts the person holds; packages are the labels of every package any of those parts'
- * lineups plays. On a booking with no packages the second half is dropped — never "Whole gig".
+ * lineups plays. The organiser's row reads "all day" when they play every package. On a booking
+ * with no packages, other players' second half is dropped — never "Whole gig".
  */
 export function playerMeta(
-  memberId: string,
+  member: Pick<BookingBandMember, 'id' | 'isSelf'>,
   chairs: BookingBandChair[],
   lineups: BookingLineup[],
   packages: BookingPackageSummary[],
 ): string {
-  const theirs = chairs.filter((c) => c.memberId === memberId).sort((a, b) => a.order - b.order);
+  const theirs = chairs.filter((c) => c.memberId === member.id).sort((a, b) => a.order - b.order);
   const roles = [...new Set(theirs.map((c) => c.role))];
   const packageIds = new Set(theirs.flatMap((c) => chairPackageIds(c, lineups)));
-  return [roles.join(', '), packageLabelsFor([...packageIds], packages).join(', ')]
+  const playsEveryPackage = packages.length > 0 && packages.every((pkg) => packageIds.has(pkg.id));
+  const packageMeta = member.isSelf && playsEveryPackage
+    ? 'all day'
+    : packageLabelsFor([...packageIds], packages).join(', ');
+  return [roles.join(', '), packageMeta]
     .filter(Boolean)
     .join(' · ');
 }

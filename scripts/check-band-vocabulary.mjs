@@ -144,28 +144,74 @@ export function findViolations(source, filePath, addedLines = null) {
   const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, scriptKind);
   const { allowedLines, invalidMarkers } = commentAllowances(sourceFile, addedLines);
   const violations = [...invalidMarkers];
+  const constantStrings = new Map();
 
-  function scanText(text, position) {
+  function enclosingScopes(node) {
+    const scopes = [];
+    for (let current = node.parent; current; current = current.parent) {
+      if (ts.isBlock(current) || ts.isModuleBlock(current) || ts.isSourceFile(current)) {
+        scopes.push(current);
+      }
+    }
+    return scopes;
+  }
+
+  function collectConstantStrings(node) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.parent) &&
+      (node.parent.flags & ts.NodeFlags.Const) !== 0 &&
+      stringSegments(node.initializer, sourceFile).length > 0
+    ) {
+      const name = node.name.text;
+      const declarations = constantStrings.get(name) ?? [];
+      declarations.push({ scope: enclosingScopes(node)[0] ?? sourceFile, initializer: node.initializer });
+      constantStrings.set(name, declarations);
+    }
+    ts.forEachChild(node, collectConstantStrings);
+  }
+  collectConstantStrings(sourceFile);
+
+  function scanText(text, position, renderedPosition = null) {
     BANNED.lastIndex = 0;
     let match;
     while ((match = BANNED.exec(text)) !== null) {
       const before = text.slice(0, match.index);
-      const line = lineAt(sourceFile, position) + (before.match(/\n/g)?.length ?? 0);
-      if (addedLines && !addedLines.has(line)) continue;
+      const sourceLine = lineAt(sourceFile, position) + (before.match(/\n/g)?.length ?? 0);
+      const renderedLine = renderedPosition === null ? sourceLine : lineAt(sourceFile, renderedPosition);
+      let line = renderedLine;
+      if (addedLines && !addedLines.has(renderedLine)) line = sourceLine;
+      if (addedLines && !addedLines.has(renderedLine) && !addedLines.has(sourceLine)) continue;
       if (allowedLines.has(line)) continue;
-      violations.push({ line, position: position + match.index, term: match[0], fix: VOCABULARY_FIX });
+      const positionForLine = line === renderedLine && renderedPosition !== null ? renderedPosition : position;
+      violations.push({ line, position: positionForLine + match.index, term: match[0], fix: VOCABULARY_FIX });
     }
   }
 
-  function scanRenderedExpression(node) {
+  function scanRenderedExpression(node, renderedPosition = null) {
     if (!node) return;
     if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
       visit(node);
       return;
     }
+    if (ts.isIdentifier(node)) {
+      const declarations = constantStrings.get(node.text) ?? [];
+      for (const scope of enclosingScopes(node)) {
+        const declaration = declarations.find((candidate) => candidate.scope === scope);
+        if (declaration) {
+          scanRenderedExpression(declaration.initializer, renderedPosition ?? node.getStart(sourceFile));
+          break;
+        }
+      }
+      return;
+    }
     const segments = stringSegments(node, sourceFile);
     if (segments.length > 0) {
-      for (const segment of segments) scanText(segment.text, segment.position);
+      for (const segment of segments) {
+        scanText(segment.text, segment.position, renderedPosition);
+      }
       return;
     }
     ts.forEachChild(node, scanRenderedExpression);

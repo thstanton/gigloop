@@ -131,6 +131,20 @@ describe('bandBlocks', () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).toMatchObject({ kind: 'gig', lineupName: 'Quartet', startTime: '09:00', toFill: 1 });
   });
+
+  it('keeps multiple unlinked lineups in one "The gig" block on a package-less booking', () => {
+    const lineups: BookingLineup[] = [
+      { id: 'l1', label: 'Solo', packageIds: [] },
+      { id: 'l2', label: 'Trio', packageIds: [] },
+    ];
+    const chairs = [chair('a', 'l1', 1), chair('b', 'l2', 1), chair('c', 'l2', 2)];
+
+    const blocks = bandBlocks([], [], lineups, chairs);
+
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ kind: 'gig', title: 'The gig', lineup: null });
+    expect(blocks[0].parts.map((part) => part.id)).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('packageBand', () => {
@@ -150,6 +164,12 @@ describe('packageBand', () => {
     expect(packageBand('cer', packages, [], [], [])).toBeNull();
   });
 
+  it('does not call a blank lineup “all confirmed”', () => {
+    const emptyLineup: BookingLineup[] = [{ id: 'empty', label: null, packageIds: ['cer'] }];
+
+    expect(packageBand('cer', packages, emptyLineup, [], [])?.summary).toBeNull();
+  });
+
   it('says "you" for a solo lineup the organiser plays', () => {
     const lineups = [{ id: 'l', label: null, packageIds: ['cer'] }];
     expect(packageBand('cer', packages, lineups, [part('a', 'l', 'me')], [me])?.summary).toEqual({ kind: 'you' });
@@ -165,6 +185,13 @@ describe('packageBand', () => {
     const lineups = [{ id: 'l', label: null, packageIds: ['dri'] }];
     expect(packageBand('dri', packages, lineups, [part('a', 'l', 'ana'), part('b', 'l', 'me')], [ana, me])?.summary)
       .toEqual({ kind: 'allConfirmed' });
+  });
+
+  it('omits the package summary when filled parts include a player who has not confirmed', () => {
+    const lineups = [{ id: 'l', label: null, packageIds: ['dri'] }];
+    const chairs = [part('a', 'l', 'ana'), part('b', 'l', 'ben')];
+
+    expect(packageBand('dri', packages, lineups, chairs, [ana, ben])?.summary).toBeNull();
   });
 
   it('lists a shared lineup under its earliest package only; later ones read "same as"', () => {
@@ -190,20 +217,26 @@ describe('playerMeta', () => {
     ({ id, role, lineupId, order, memberId, callTimes: [] }) as BookingBandChair;
 
   it('reads "{roles} · {packages}" with packages in booking order', () => {
-    expect(playerMeta('ana', [part('a', 'Bass', 'big')], lineups, packages)).toBe('Bass · Drinks, Evening');
+    expect(playerMeta({ id: 'ana', isSelf: false }, [part('a', 'Bass', 'big')], lineups, packages))
+      .toBe('Bass · Drinks, Evening');
   });
 
   it('lists each distinct role once and unions the packages across lineups', () => {
     const chairs = [part('a', 'Bass', 'big', 0), part('b', 'Bass', 'solo', 1), part('c', 'Piano', 'solo', 2)];
-    expect(playerMeta('ana', chairs, lineups, packages)).toBe('Bass, Piano · Drinks, Evening');
+    expect(playerMeta({ id: 'ana', isSelf: false }, chairs, lineups, packages)).toBe('Bass, Piano · Drinks, Evening');
+  });
+
+  it('reads "all day" for the organiser when their parts cover every package', () => {
+    const chairs = [part('a', 'Bass', 'big'), part('b', 'Keys', 'solo')];
+    expect(playerMeta({ id: 'ana', isSelf: true }, chairs, lineups, packages)).toBe('Bass, Keys · all day');
   });
 
   it('drops the packages half on a booking with none — never "Whole gig"', () => {
     const bare = [{ id: 'l', label: null, packageIds: [] }] as BookingLineup[];
-    expect(playerMeta('ana', [part('a', 'Bass', 'l')], bare, [])).toBe('Bass');
+    expect(playerMeta({ id: 'ana', isSelf: false }, [part('a', 'Bass', 'l')], bare, [])).toBe('Bass');
   });
 
   it('is empty for someone holding no part', () => {
-    expect(playerMeta('ana', [], lineups, packages)).toBe('');
+    expect(playerMeta({ id: 'ana', isSelf: false }, [], lineups, packages)).toBe('');
   });
 });

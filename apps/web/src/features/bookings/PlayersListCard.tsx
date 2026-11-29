@@ -40,9 +40,9 @@ export interface PlayersListCardProps {
   onInviteMember: (memberId: string) => void;
   onChangeStatus: (memberId: string, status: BookingBandMemberStatus) => void;
   onSaveFee: (memberId: string, sessionFee: number | null) => void;
-  /** Empties every part the player holds (the host decides how — there is no bulk endpoint yet). */
-  onTakeOff: (memberId: string) => void;
-  /** Temporary per-player sends until A4 (#1058) moves them to the card header. */
+  /** Atomically removes the player and vacates every part they hold. */
+  onTakeOff: (memberId: string) => void | Promise<void>;
+  /** Per-player messages remain in the menu; the band-wide batching proposal (#1058) was cancelled. */
   onComposeCommunication: (memberId: string, kind: BandCommunicationKind) => void;
 }
 
@@ -104,7 +104,7 @@ export function PlayersListCard({
                   key={member.id}
                   member={member}
                   parts={chairs.filter((c) => c.memberId === member.id)}
-                  meta={playerMeta(member.id, chairs, lineups, packages)}
+                  meta={playerMeta(member, chairs, lineups, packages)}
                   backHref={backHref}
                   linkState={linkState}
                   isChangingStatus={changingStatusMemberId === member.id}

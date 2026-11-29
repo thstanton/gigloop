@@ -25,27 +25,10 @@ export function PlayersSection({
   const [, setSearchParams] = useSearchParams();
   const [invitingMemberId, setInvitingMemberId] = useState<string | null>(null);
   const [composing, setComposing] = useState<{ memberId: string; kind: BandCommunicationKind } | null>(null);
-  const [takingOffMemberId, setTakingOffMemberId] = useState<string | null>(null);
-  const { assignChair, updateMemberStatus, saveMemberFee } = useBandMutations(bookingId);
+  const { updateMemberStatus, saveMemberFee, removeMember } = useBandMutations(bookingId);
 
   const inviteMember = band.members.find((m) => m.id === invitingMemberId) ?? null;
   const composeMember = band.members.find((m) => m.id === composing?.memberId) ?? null;
-
-  // No bulk endpoint exists, so this is one vacate per part, stopping at the first failure (each
-  // failed call already toasts). A partial failure leaves the player holding the remaining parts —
-  // still listed, so the musician can simply try again.
-  async function takeOff(memberId: string) {
-    setTakingOffMemberId(memberId);
-    try {
-      for (const chair of band.chairs.filter((c) => c.memberId === memberId)) {
-        await assignChair.mutateAsync({ chairId: chair.id, contactId: null });
-      }
-    } catch {
-      // surfaced by assignChair's onError toast
-    } finally {
-      setTakingOffMemberId(null);
-    }
-  }
 
   return (
     <div id="players">
@@ -57,11 +40,11 @@ export function PlayersSection({
         onOpenBandSheet={() => setSearchParams({ sheet: 'band' })}
         changingStatusMemberId={updateMemberStatus.isPending ? (updateMemberStatus.variables?.memberId ?? null) : null}
         savingFeeMemberId={saveMemberFee.isPending ? (saveMemberFee.variables?.memberId ?? null) : null}
-        takingOffMemberId={takingOffMemberId}
+        takingOffMemberId={removeMember.isPending ? (removeMember.variables ?? null) : null}
         onInviteMember={setInvitingMemberId}
         onChangeStatus={(memberId, status) => updateMemberStatus.mutate({ memberId, status })}
         onSaveFee={(memberId, sessionFee) => saveMemberFee.mutate({ memberId, sessionFee })}
-        onTakeOff={takeOff}
+        onTakeOff={(memberId) => removeMember.mutateAsync(memberId)}
         onComposeCommunication={(memberId, kind) => setComposing({ memberId, kind })}
       />
       {inviteMember && (

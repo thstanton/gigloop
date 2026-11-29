@@ -115,6 +115,7 @@ export const FullGig: Story = {
 
     await expect(canvas.getByText('Ana Rossi')).toBeVisible();
     await expect(canvas.getByText('Bass · Drinks, Wedding breakfast, Evening')).toBeVisible();
+    await expect(canvas.getByText('Keys · all day')).toBeVisible();
     await expect(canvas.getByText('Guitar · Evening')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Edit fee for Ana Rossi' })).toHaveTextContent('£220');
 
@@ -131,7 +132,7 @@ export const FullGig: Story = {
   },
 };
 
-/** Artboard 2's open `⋯` menu on Ana Rossi, including the temporary sends A4 will move. */
+/** Artboard 2's open `⋯` menu on Ana Rossi, including the per-player messages retained after A4 was cancelled. */
 export const MenuOpen: Story = {
   play: async ({ canvas, userEvent: user }) => {
     // ActionMenu renders a mobile and a desktop trigger (CSS shows one); the first is the mobile one.
@@ -265,7 +266,7 @@ export const RowActionsFire: Story = {
   },
 };
 
-// The temporary per-player sends (until A4, #1058) target one player at a time.
+// Per-player messages remain in this menu after A4 (#1058) was cancelled.
 export const TemporarySendsArePerPlayer: Story = {
   play: async ({ canvas, args }) => {
     const body = within(document.body);

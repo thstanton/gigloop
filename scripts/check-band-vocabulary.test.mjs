@@ -26,6 +26,55 @@ test('flags rendered string literals and visible JSX attributes', () => {
   assert.deepEqual(violations.map(({ term }) => term), ['Whole day', 'Call time']);
 });
 
+test('follows local constant strings that are rendered through identifiers', () => {
+  const violations = findViolations(
+    "const label = 'chair'; const View = () => <span>{label}</span>;",
+    'apps/web/src/features/bookings/PartRow.tsx',
+    new Set([1]),
+  );
+
+  assert.deepEqual(violations.map(({ term }) => term), ['chair']);
+});
+
+test('finds a banned rendered constant when only its JSX use is in the diff', () => {
+  const source = [
+    `const label = 'chair';`,
+    `const View = () => <span>{label}</span>;`,
+  ].join('\n');
+
+  assert.deepEqual(
+    findViolations(source, 'apps/web/src/features/bookings/PartRow.tsx', new Set([2]))
+      .map(({ term, line }) => ({ term, line })),
+    [{ term: 'chair', line: 2 }],
+  );
+});
+
+test('finds a rendered constant when its initializer is the changed line', () => {
+  const source = [
+    `const label = 'chair';`,
+    `const View = () => <span>{label}</span>;`,
+  ].join('\n');
+
+  assert.deepEqual(
+    findViolations(source, 'apps/web/src/features/bookings/PartRow.tsx', new Set([1]))
+      .map(({ term, line }) => ({ term, line })),
+    [{ term: 'chair', line: 1 }],
+  );
+});
+
+test('resolves constants in their local scope without scanning unrelated declarations', () => {
+  const source = [
+    `const First = () => { const label = 'chair'; return <span>{label}</span>; };`,
+    `const Second = () => { const label = 'Player'; return <span>{label}</span>; };`,
+  ].join('\n');
+
+  assert.deepEqual(
+    findViolations(source, 'apps/web/src/features/bookings/PartRow.tsx', new Set([1, 2]))
+      .map(({ term }) => term),
+    ['chair'],
+  );
+});
+
 test('visits JSX nested in a rendered expression once', () => {
   const violations = findViolations(
     'const View = () => <>{ready && <span>Chair</span>}</>;',
@@ -49,12 +98,14 @@ test('flags string labels used by rendered action menus', () => {
 test('identifiers, non-rendered literals, and comments are ignored', () => {
   const source = [
     `const chair = 'chair'; // dep, roster, segment`,
-    `const memberId = 'member-1';`,
-    `const View = () => <span>{chair}{memberId}</span>;`,
+    `const memberId = getMemberId();`,
+    `const label = 'Player';`,
+    `const Chair = () => <span>Player</span>;`,
+    `const View = () => <><Chair />{label}{memberId}</>;`,
   ].join('\n');
 
   assert.deepEqual(
-    findViolations(source, 'apps/web/src/features/bookings/PartRow.tsx', new Set([1, 2, 3])),
+    findViolations(source, 'apps/web/src/features/bookings/PartRow.tsx', new Set([1, 2, 3, 4, 5])),
     [],
   );
 });

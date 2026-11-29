@@ -1,13 +1,9 @@
 import { useState, useRef, useId, useMemo, type ReactNode } from 'react';
 import { Search, X, ChevronDown, Plus } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import ContactForm, { toContactPayload } from '@/features/contacts/ContactForm';
+import ContactForm from '@/features/contacts/ContactForm';
 import type { ContactFormValues } from '@/features/contacts/ContactForm';
-import { useContacts } from '@/lib/hooks/useContacts';
-import { useRoleVocabulary } from '@/lib/hooks/useRoleVocabulary';
-import { apiPost } from '@/lib/api';
 import type { Contact } from '@/types/api';
 import type { ContactPrimaryRole } from '@/lib/constants';
 import { cn } from '@/lib/utils';
@@ -38,8 +34,13 @@ export interface ComboboxContext {
 }
 
 interface ContactComboboxProps {
+  contacts: Contact[];
+  roleVocabulary: string[];
   value: string | null;
   onChange: (id: string | null) => void;
+  onCreate: (values: ContactFormValues, extraPayload?: Record<string, unknown>) => Promise<Contact>;
+  createPending: boolean;
+  createError: boolean;
   placeholder?: string;
   label?: string;
   disabled?: boolean;
@@ -86,8 +87,13 @@ function DefaultOption({ contact, selected }: { contact: Contact; selected: bool
 }
 
 export default function ContactCombobox({
+  contacts,
+  roleVocabulary,
   value,
   onChange,
+  onCreate,
+  createPending,
+  createError,
   placeholder = 'Select contact...',
   label = 'contact',
   disabled = false,
@@ -114,10 +120,6 @@ export default function ContactCombobox({
   const [activeIndex, setActiveIndex] = useState(-1);
   const listboxId = useId();
   const listRef = useRef<HTMLDivElement>(null);
-
-  const { data: contacts = [] } = useContacts();
-  const roleVocabulary = useRoleVocabulary();
-  const queryClient = useQueryClient();
 
   const selected = contacts.find((c) => c.id === value) ?? null;
 
@@ -155,18 +157,17 @@ export default function ContactCombobox({
     },
   };
 
-  const createMutation = useMutation({
-    mutationFn: (values: ContactFormValues) =>
-      apiPost<Contact>('/contacts', { ...toContactPayload(values), ...request?.extraPayload }),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ['contacts'] });
+  async function submitCreate(values: ContactFormValues) {
+    try {
+      const created = await onCreate(values, request?.extraPayload);
       onChange(created.id);
       closeCreateSheet();
       setOpen(false);
       setSearch('');
-    },
-    onError: (err) => request?.onError?.(err, ctx),
-  });
+    } catch (err) {
+      request?.onError?.(err, ctx);
+    }
+  }
 
   function handleClear(e: React.MouseEvent) {
     e.stopPropagation();
@@ -330,9 +331,9 @@ export default function ContactCombobox({
                 primaryBandRole: '', instruments: [], travelNotes: '', equipmentNotes: '',
                 outfitNotes: '', availabilityNotes: '',
               }}
-              onSubmit={(values) => createMutation.mutate(values)}
-              isPending={createMutation.isPending}
-              isError={createMutation.isError}
+              onSubmit={submitCreate}
+              isPending={createPending}
+              isError={createError}
               roleVocabulary={roleVocabulary}
               submitLabel="Create"
               onCancel={closeCreateSheet}

@@ -269,4 +269,32 @@ describe('useBandMutations — optimistic updates', () => {
     );
   });
 
+  it('removeMember uses the atomic band-member DELETE rather than per-part assignments', async () => {
+    vi.mocked(apiDelete).mockResolvedValue(undefined);
+    const { result } = setupWithMember();
+
+    result.current.removeMember.mutate('m-a');
+
+    await waitFor(() =>
+      expect(apiDelete).toHaveBeenCalledWith('/bookings/b1/band-members/m-a'),
+    );
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
+  it('removeMember surfaces a failed atomic removal', async () => {
+    vi.mocked(apiDelete).mockRejectedValue(new Error('boom'));
+    const { result } = setupWithMember();
+
+    result.current.removeMember.mutate('m-a');
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to take player off this gig. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
+    );
+  });
+
 });

@@ -7,6 +7,7 @@ import { canPlay, playerInstruments, rankContactsForChair, softMatchesRole, type
 import { cn } from '@/lib/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Contact } from '@/types/api';
+import { useContactPickerData } from './useContactPickerData';
 
 interface PlayerPickerProps {
   value: string | null;
@@ -43,6 +44,7 @@ export function PlayerPicker({
 }: PlayerPickerProps) {
   const { user } = useUser();
   const queryClient = useQueryClient();
+  const pickerData = useContactPickerData();
 
   const arrange = useCallback(
     (contacts: Contact[]) => rankContactsForChair(contacts.filter(canPlay), partRole, venue),
@@ -96,6 +98,7 @@ export function PlayerPicker({
 
   return (
     <ContactCombobox
+      {...pickerData}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
