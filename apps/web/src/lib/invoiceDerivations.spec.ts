@@ -188,8 +188,9 @@ describe('sentInvoiceOf', () => {
 });
 
 describe('hasAnyDepositInvoice (#756)', () => {
-  it('is true when a deposit invoice exists', () => {
+  it('is true when a deposit invoice is still DRAFT or ISSUED', () => {
     expect(hasAnyDepositInvoice([make({ isDeposit: true })])).toBe(true);
+    expect(hasAnyDepositInvoice([make({ isDeposit: true, status: 'ISSUED' })])).toBe(true);
   });
 
   it('is false when only a balance invoice exists', () => {
@@ -200,16 +201,19 @@ describe('hasAnyDepositInvoice (#756)', () => {
     expect(hasAnyDepositInvoice([])).toBe(false);
   });
 
-  // Void-inclusive on purpose: the contract-send shortcut pre-selects the combined cover whenever
-  // any deposit invoice exists, even a VOID one — see contractCoverTemplateFor below.
-  it('is true for a VOID-only deposit invoice (the shortcut still pre-selects the combined cover)', () => {
-    expect(hasAnyDepositInvoice([make({ isDeposit: true, status: 'VOID' })])).toBe(true);
+  it('is false once the deposit invoice is SENT, PAID, or VOID', () => {
+    expect(hasAnyDepositInvoice([make({ isDeposit: true, status: 'SENT' })])).toBe(false);
+    expect(hasAnyDepositInvoice([make({ isDeposit: true, status: 'PAID' })])).toBe(false);
+    expect(hasAnyDepositInvoice([make({ isDeposit: true, status: 'VOID' })])).toBe(false);
   });
 });
 
 describe('contractCoverTemplateFor (#756) — the shortcut both layouts use', () => {
-  it('offers the combined email when a deposit invoice exists', () => {
+  it('offers the combined email while a deposit invoice is DRAFT or ISSUED', () => {
     expect(contractCoverTemplateFor([make({ isDeposit: true })])).toBe('contract_and_deposit_cover');
+    expect(contractCoverTemplateFor([make({ isDeposit: true, status: 'ISSUED' })])).toBe(
+      'contract_and_deposit_cover',
+    );
   });
 
   it('offers the plain contract cover when no deposit invoice exists', () => {
@@ -217,8 +221,15 @@ describe('contractCoverTemplateFor (#756) — the shortcut both layouts use', ()
     expect(contractCoverTemplateFor([])).toBe('contract_cover');
   });
 
-  it('offers the combined email even for a VOID-only deposit', () => {
-    expect(contractCoverTemplateFor([make({ isDeposit: true, status: 'VOID' })])).toBe('contract_and_deposit_cover');
+  it('offers the plain contract cover after the deposit has already been sent or paid', () => {
+    expect(contractCoverTemplateFor([make({ isDeposit: true, status: 'SENT' })])).toBe('contract_cover');
+    expect(contractCoverTemplateFor([make({ isDeposit: true, status: 'PAID' })])).toBe('contract_cover');
+  });
+
+  it('offers the plain contract cover for a VOID-only deposit', () => {
+    expect(contractCoverTemplateFor([make({ isDeposit: true, status: 'VOID' })])).toBe(
+      'contract_cover',
+    );
   });
 });
 

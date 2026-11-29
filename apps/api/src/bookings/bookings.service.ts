@@ -115,12 +115,27 @@ function checklistSeedsForEnabledFeatures(items: ChecklistItemSeed[]): Checklist
   return items.filter((item) => isChecklistDefaultAvailable(item.key));
 }
 
-function resolveContractTemplate(items: Array<{ key: string | null }>): string {
+type ShortcutChecklistItem = {
+  key: string | null;
+  state?: string;
+  steps?: Array<{ key: string | null; state?: string }>;
+};
+
+function resolveContractTemplate(items: ShortcutChecklistItem[]): string {
   // A booking expects a deposit when it carries the deposit deliverable. Detect both shapes
   // (ADR-0057): the migrated multi-step goal (`get_deposit_paid`) or, on an un-migrated booking,
-  // the flat `deposit_received` item.
-  const hasDeposit = items.some((i) => i.key === 'get_deposit_paid' || i.key === 'deposit_received');
-  return hasDeposit ? 'contract_and_deposit_cover' : 'contract_cover';
+  // the flat `deposit_received` item. Once the deposit send step is COMPLETE, sending the contract
+  // must not silently resend its invoice (#1000).
+  const depositGoal = items.find((item) => item.key === 'get_deposit_paid');
+  const hasLegacyDeposit = items.some((item) => item.key === 'deposit_received');
+  if (!depositGoal && !hasLegacyDeposit) return 'contract_cover';
+
+  const depositAlreadySent =
+    depositGoal?.steps?.some(
+      (step) => step.key === 'send_deposit_invoice' && step.state === 'COMPLETE',
+    ) ||
+    items.some((item) => item.key === 'deposit_received' && item.state === 'COMPLETE');
+  return depositAlreadySent ? 'contract_cover' : 'contract_and_deposit_cover';
 }
 
 // The shortcut for an invoiceExists step (ADR-0057 / #617). The create step (includeDraft) routes
@@ -134,7 +149,7 @@ function invoiceShortcutType(rule: Record<string, unknown>): string {
 
 export function deriveShortcut(
   rule: Record<string, unknown> | null,
-  items: Array<{ key: string | null }>,
+  items: ShortcutChecklistItem[],
 ): { shortcutType?: string; shortcutTemplateType?: string } {
   if (!rule) return {};
   const type = rule['type'] as string | undefined;
