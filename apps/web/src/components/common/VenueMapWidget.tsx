@@ -155,6 +155,158 @@ function MapContent({ status, mapDivRef }: { status: MapStatus; mapDivRef: React
   }
 }
 
+function useVenueMap(
+  mapDivRef: React.RefObject<HTMLDivElement>,
+  latitude: number | null,
+  longitude: number | null,
+) {
+  const [mapFailed, setMapFailed] = useState(false);
+  const isDark = useSyncExternalStore(subscribeToDarkClass, isDarkClassOn, () => false);
+
+  useEffect(() => {
+    if (latitude === null || longitude === null || !mapDivRef.current) return;
+    const mapDiv = mapDivRef.current;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let marker: any;
+
+    loadMaps()
+      .then(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const win = window as any;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { AdvancedMarkerElement } = await win.google.maps.importLibrary('marker') as any;
+        const map = new win.google.maps.Map(mapDiv, {
+          center: { lat: latitude, lng: longitude },
+          zoom: 14,
+          mapId: MAPS_MAP_ID,
+          // Takes effect on vector maps (a raster Map ID ignores it); fixed at construction, so a
+          // change of appearance re-runs this effect and rebuilds the map.
+          colorScheme: isDark ? 'DARK' : 'LIGHT',
+          disableDefaultUI: true,
+          gestureHandling: 'cooperative',
+        });
+        marker = new AdvancedMarkerElement({
+          position: { lat: latitude, lng: longitude },
+          map,
+        });
+      })
+      .catch(() => setMapFailed(true));
+
+    return () => {
+      if (marker) marker.map = null;
+      mapDiv.replaceChildren();
+    };
+  }, [latitude, longitude, isDark, mapDivRef]);
+
+  return { mapFailed };
+}
+
+function VenueHeader({
+  venue,
+  contactHref,
+}: {
+  venue: VenueMapWidgetProps['venue'];
+  contactHref?: string;
+}): ReactNode {
+  const name = contactHref ? (
+    <Link to={contactHref} className="font-medium hover:underline">
+      {venue.name}
+    </Link>
+  ) : (
+    <span className="font-medium">{venue.name}</span>
+  );
+
+  return (
+    <div>
+      {name}
+      {(venue.email || venue.phone) && (
+        <p className="text-sm text-muted mt-0.5">
+          {venue.email && (
+            <a href={`mailto:${venue.email}`} className="hover:text-primary transition-colors">
+              {venue.email}
+            </a>
+          )}
+          {venue.email && venue.phone && ' · '}
+          {venue.phone && (
+            <a href={`tel:${venue.phone}`} className="hover:text-primary transition-colors">
+              {venue.phone}
+            </a>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function VenueAddress({
+  formattedAddress,
+  travelStatus,
+  onRefreshTravelTime,
+}: {
+  formattedAddress: string;
+  travelStatus: TravelTimeStatus;
+  onRefreshTravelTime?: () => void;
+}): ReactNode {
+  const mapsSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formattedAddress)}`;
+
+  return (
+    <div className="space-y-1">
+      <SubLabel>Address</SubLabel>
+      <a
+        href={mapsSearchUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-start gap-1.5 text-sm text-foreground hover:underline mt-1"
+      >
+        <MapPin size={14} className="text-muted flex-shrink-0 mt-0.5" />
+        <span>{formattedAddress}</span>
+      </a>
+      {onRefreshTravelTime !== undefined && (
+        <div className="flex items-center gap-2 pt-1">
+          <TravelTimeStatusText status={travelStatus} />
+          {travelTimeRefreshVisible(travelStatus) && (
+            <IconButton label="Refresh travel time" onClick={onRefreshTravelTime}>
+              <RefreshCw size={14} />
+            </IconButton>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VenueDetailRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+}): ReactNode {
+  return (
+    <div>
+      <div className="flex items-center gap-1.5 text-sm font-medium text-foreground mb-0.5">
+        {icon}
+        {label}
+      </div>
+      <p className="text-sm text-foreground">{value}</p>
+    </div>
+  );
+}
+
+function getVenueDetails(
+  venue: VenueMapWidgetProps['venue'],
+): { icon: ReactNode; label: string; value: string }[] {
+  const details = [
+    { icon: <Car size={14} />, label: 'Parking', value: venue.parkingInfo },
+    { icon: <KeyRound size={14} />, label: 'Access', value: venue.accessInfo },
+    { icon: <Speaker size={14} />, label: 'Equipment', value: venue.equipmentAvailable },
+  ];
+  type VenueDetail = (typeof details)[number] & { value: string };
+  return details.filter((detail): detail is VenueDetail => Boolean(detail.value));
+}
+
 export function VenueMapWidget({
   venue,
   showHeader = true,
@@ -167,55 +319,12 @@ export function VenueMapWidget({
   contactHref,
 }: VenueMapWidgetProps) {
   const mapDivRef = useRef<HTMLDivElement>(null);
-  const [mapFailed, setMapFailed] = useState(false);
-  const isDark = useSyncExternalStore(subscribeToDarkClass, isDarkClassOn, () => false);
+  const { mapFailed } = useVenueMap(mapDivRef, venue.latitude, venue.longitude);
   const hasCoords = venue.latitude !== null && venue.longitude !== null;
-
   const formattedAddress = [venue.addressLine1, venue.addressLine2, venue.city, venue.postcode]
     .filter(Boolean)
     .join(', ');
-
-  const mapsSearchUrl = formattedAddress
-    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formattedAddress)}`
-    : null;
-
-  const hasVenueDetails = !!(venue.parkingInfo || venue.accessInfo || venue.equipmentAvailable);
-
-  useEffect(() => {
-    if (!hasCoords || !mapDivRef.current) return;
-    const mapDiv = mapDivRef.current;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let marker: any;
-
-    loadMaps()
-      .then(async () => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const win = window as any;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { AdvancedMarkerElement } = await win.google.maps.importLibrary('marker') as any;
-        const map = new win.google.maps.Map(mapDiv, {
-          center: { lat: venue.latitude, lng: venue.longitude },
-          zoom: 14,
-          mapId: MAPS_MAP_ID,
-          // Takes effect on vector maps (a raster Map ID ignores it); fixed at construction, so a
-          // change of appearance re-runs this effect and rebuilds the map.
-          colorScheme: isDark ? 'DARK' : 'LIGHT',
-          disableDefaultUI: true,
-          gestureHandling: 'cooperative',
-        });
-        marker = new AdvancedMarkerElement({
-          position: { lat: venue.latitude, lng: venue.longitude },
-          map,
-        });
-      })
-      .catch(() => setMapFailed(true));
-
-    return () => {
-      if (marker) marker.map = null;
-      mapDiv.replaceChildren();
-    };
-  }, [hasCoords, venue.latitude, venue.longitude, isDark]);
-
+  const venueDetails = getVenueDetails(venue);
   const travelStatus = resolveTravelTimeStatus({ isLoadingTravelTime, travelTime, travelBaseMissing });
   const mapStatus = resolveMapStatus({ hasCoords, mapFailed });
 
@@ -223,93 +332,29 @@ export function VenueMapWidget({
     <Card title={cardTitle} action={cardAction}>
       <div className="flex flex-col md:flex-row gap-4">
         <div className="flex-1 space-y-4 min-w-0">
-
-          {showHeader && (
-            <div>
-              {contactHref ? (
-                <Link to={contactHref} className="font-medium hover:underline">
-                  {venue.name}
-                </Link>
-              ) : (
-                <span className="font-medium">{venue.name}</span>
-              )}
-              {(venue.email || venue.phone) && (
-                <p className="text-sm text-muted mt-0.5">
-                  {venue.email && (
-                    <a href={`mailto:${venue.email}`} className="hover:text-primary transition-colors">
-                      {venue.email}
-                    </a>
-                  )}
-                  {venue.email && venue.phone && ' · '}
-                  {venue.phone && (
-                    <a href={`tel:${venue.phone}`} className="hover:text-primary transition-colors">
-                      {venue.phone}
-                    </a>
-                  )}
-                </p>
-              )}
-            </div>
-          )}
+          {showHeader && <VenueHeader venue={venue} contactHref={contactHref} />}
 
           {formattedAddress && (
-            <div className="space-y-1">
-              <SubLabel>Address</SubLabel>
-              <a
-                href={mapsSearchUrl ?? '#'}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-start gap-1.5 text-sm text-foreground hover:underline mt-1"
-              >
-                <MapPin size={14} className="text-muted flex-shrink-0 mt-0.5" />
-                <span>{formattedAddress}</span>
-              </a>
-              {onRefreshTravelTime !== undefined && (
-                <div className="flex items-center gap-2 pt-1">
-                  <TravelTimeStatusText status={travelStatus} />
-                  {travelTimeRefreshVisible(travelStatus) && (
-                    <IconButton label="Refresh travel time" onClick={onRefreshTravelTime}>
-                      <RefreshCw size={14} />
-                    </IconButton>
-                  )}
-                </div>
-              )}
-            </div>
+            <VenueAddress
+              formattedAddress={formattedAddress}
+              travelStatus={travelStatus}
+              onRefreshTravelTime={onRefreshTravelTime}
+            />
           )}
 
-          {hasVenueDetails && (
+          {venueDetails.length > 0 && (
             <div className="space-y-3">
               <SubLabel>Venue details</SubLabel>
-              {venue.parkingInfo && (
-                <div>
-                  <div className="flex items-center gap-1.5 text-sm font-medium text-foreground mb-0.5">
-                    <Car size={14} />
-                    Parking
-                  </div>
-                  <p className="text-sm text-foreground">{venue.parkingInfo}</p>
-                </div>
-              )}
-              {venue.accessInfo && (
-                <div>
-                  <div className="flex items-center gap-1.5 text-sm font-medium text-foreground mb-0.5">
-                    <KeyRound size={14} />
-                    Access
-                  </div>
-                  <p className="text-sm text-foreground">{venue.accessInfo}</p>
-                </div>
-              )}
-              {venue.equipmentAvailable && (
-                <div>
-                  <div className="flex items-center gap-1.5 text-sm font-medium text-foreground mb-0.5">
-                    <Speaker size={14} />
-                    Equipment
-                  </div>
-                  <p className="text-sm text-foreground">{venue.equipmentAvailable}</p>
-                </div>
-              )}
+              {venueDetails.map((detail) => (
+                <VenueDetailRow
+                  key={detail.label}
+                  icon={detail.icon}
+                  label={detail.label}
+                  value={detail.value}
+                />
+              ))}
             </div>
           )}
-
-
         </div>
 
         <div className={`md:w-64 h-48 rounded-md overflow-hidden flex-shrink-0 ${hasCoords ? 'bg-accent' : 'bg-surface border border-border'}`}>
