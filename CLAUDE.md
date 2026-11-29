@@ -8,11 +8,13 @@ GigLoop — a CRM for musicians. Greenfield monorepo. The living sources of trut
 
 ## Commands
 
-Not guessable from `package.json` — run a single API test file:
+Not guessable from `package.json` — run a single API test file, with every path absolute under the session's working directory (`<root>` = the repo root, or the worktree root in a worktree):
 
 ```bash
-bun --filter @gigloop/api run test -- --testPathPattern=<file>
+<root>/node_modules/.bin/jest --config <root>/apps/api/package.json <root>/apps/api/src/<path>.spec.ts
 ```
+
+`bun --filter` / `bun --cwd` forms run inline code the permission checker can't resolve, so they stop for a prompt (see *Stay inside the working directory*).
 
 ### Playwright environment gate
 
@@ -105,18 +107,20 @@ Feature branches → `main`. No direct pushes to `main` — the GitHub ruleset e
 - **`feature/*` → `main`:** Lint, Test, Build required. Integration runs but is not a required check (informational only).
 
 ### Branch naming
-- `feature/<issue-number>-short-description` — new functionality (references tracking issue number)
+- `feature/<issue-number>-short-description` — new functionality (the spec's parent issue number; this is the integration branch)
 - `fix/<issue-number>-short-description` — bug fixes
 - `chore/<short-description>` — tooling, dependencies, config (no issue number required)
 - `docs/<short-description>` — documentation and process file updates (`CLAUDE.md`, `CONTEXT.md`, `docs/adr/`, `SPEC.md`)
 
 ### Planning gate (before any feature)
-Non-trivial features start with a **planning pass** before any code: I draft the tracking issue + sub-issues per `docs/agents/issue-authoring.md`, and the human approves them. Trivial fixes (one file, no UI, no schema) skip the gate. This front-loads the reuse, story, slicing and dependency judgement into a calm, reviewable moment.
+Non-trivial features start with a **planning pass** before any code: a spec and tickets via `/to-spec` + `/to-tickets`, meeting `docs/agents/issue-authoring.md`, approved by the human. Trivial fixes (one file, no UI, no schema) skip the gate. This front-loads the reuse, journey, slicing and dependency judgement into a calm, reviewable moment.
 
-### Multi-issue features
-A feature spanning several issues gets a **tracking issue** — an umbrella whose body lists sub-issues as a task list (`- [ ] #94 description`) with `Blocked by` links. It is the durable dependency map; I advance it one unblocked sub-issue at a time.
-
-**One feature = one branch = one PR.** Sub-issues are *commits on that single branch*, not separate branches. Sub-issues are closed via `Closes #94, #95` in the PR description. **Never split a dependent feature into sibling branches** — squash-merge + dependent branches is a conflict footgun (it is exactly what corrupted the series feature; see ADR-0025). If a feature is genuinely too big for one reviewable PR, split it into **sequential** tracking issues — each its own branch → PR → merge *before the next starts*. Never parallel.
+### Specs and tickets (ADR-0086)
+A non-trivial feature is a **spec** (the parent issue) whose **tickets** are native sub-issues, ordered by native "blocked by" links only. It is built by **`/implement-spec`** (`docs/agents/building.md`):
+- **Branches:** one integration branch (`feature/<parent>-<slug>`) is the only pushed branch and the only PR. Each ticket is built on its own branch in its own worktree and merged into the integration branch as **one merge commit naming the ticket**.
+- **Closing:** a ticket **closes at that merge**, and the parent closes when the PR merges to `main`.
+- **Why per-ticket branches are fine:** ADR-0025's hazard is dependent branches each **squash-merged into `main`**. Ticket branches never reach `main`.
+- **Too big for one PR:** split it into **sequential** specs, each its own branch → PR → merge before the next starts.
 
 ### Commit messages
 Use [Conventional Commits](https://www.conventionalcommits.org/):
@@ -126,22 +130,13 @@ Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`
 
 Examples: `feat(bookings): add checklist seeding on creation`, `fix(invoices): correct deposit tracking on send`, `ci: cache node_modules in GitHub Actions`
 
-### One commit per issue — mandatory
-**Each sub-issue is its own commit on the feature branch.** Never batch multiple issues into one commit.
-
-- Complete one sub-issue fully (code + tests + story passing), commit it, then checkpoint (see Session Behaviour → session-stop).
-- The commit message body must include `Closes #<issue-number>` so the issue is closed automatically on merge.
-- Complete and commit sub-issues in dependency order.
-- **Stories are part of the issue commit** — a new page or component commit is not complete without its `.stories.tsx` file. `chore(storybook):` commits are only for updating existing stories, never for adding a story that should have shipped with the original feature.
-
-This keeps each commit a reviewable unit of work and CI bisectable, while the whole feature stays on one branch.
+### A ticket is one reviewable unit
+- **A ticket's work is complete before it merges:** code, tests and story all passing. **Stories ship in the ticket**: a new page or component isn't complete without its `.stories.tsx` file. `chore(storybook):` commits are only for updating existing stories, never for adding a story that should have shipped with the original work.
+- **A standalone issue** (no parent) is its own `fix/` or `feature/` branch and PR, closed by `Closes #N` in the PR description.
 
 ### My responsibilities (Claude Code)
-- At the start of any feature session: confirm we are on the feature's branch, or create it; read the tracking issue to find the next unblocked sub-issue.
-- Work **one feature branch at a time.** Do not open parallel sibling branches for a single feature — sub-issues are commits, not branches. (Parallel sessions on *independent* issues are allowed — governed by `docs/agents/fleet.md`.)
-- **Concurrent sessions claim before coding:** swap the issue to `in-progress` (+ assignee + branch/worktree comment) and verify its declared Surfaces are disjoint from every other `in-progress` claim, respecting the WIP cap and the one-schema-PR lock. Full protocol: `docs/agents/fleet.md`.
-- **Dispatch shorthand:** a session opened with just an issue reference (e.g. `691`), or started in an auto-created worktree (`claude --worktree`, which lands on a random `worktree-*` branch), is a fleet dispatch — invoke the **`fleet-claim`** skill. It normalises the branch to the naming convention, runs the claimability precheck (surface disjointness, WIP cap, schema lock), posts the claim, then builds from the agent brief.
-- Open the PR targeting **`main`** when the whole feature is done, with `gh pr create --base main`. Do not open a PR per sub-issue.
+- Build a spec with `/implement-spec` on its integration branch. Running two specs at once means two sessions in separate worktrees; tickets touching `prisma/schema` follow the schema lock (`docs/agents/building.md`).
+- Open the PR targeting **`main`** with `gh pr create --base main`: one PR per spec, never one per ticket.
 - Never push application code directly to `main`.
 
 ### Merging
@@ -195,19 +190,11 @@ live in `apps/web/CLAUDE.md` — loaded when working under `apps/web`.
 - Build only what the current session specifies. Do not begin the next feature unprompted.
 - Do not run database migrations without confirming first.
 
-### Session-stop (the unit that matters is the session, not the PR)
-The feature branch persists across sessions; my context does not. "Too big" means *my context degrading and me ploughing on anyway* — never let that happen. The fix is to bound the **session**, biased hard toward stopping.
-
-**After every sub-issue commit, checkpoint. Default action: STOP and hand off.** Continue to another sub-issue only if *all* of these hold:
-- the next sub-issue is small, **and**
-- I show no degradation symptoms (re-reading files I already read this session, re-asking decisions we already settled, losing the thread of the plan), **and**
-- I have done ≤1 sub-issue so far this session.
-
-**Stopping cleanly is the success condition — not a partial failure.** Never push through a degrading context to "finish the tracking issue." The tracking issue is a durable map advanced one increment at a time, not a goal to complete in one sitting.
-
-**AFK loop mode (ADR-0040):** this stop-and-hand-off rule governs *interactive* sessions. When work runs under the cold agent loop (`afk-ralph.sh`), the **cold-process restart between iterations IS the handoff** — a fresh, empty-context process resumes from `progress.md` + git + `gh`. The no-degrading-context principle is unchanged; AFK mode satisfies it by restarting the process instead of stopping for a human. A slice the loop cannot complete cleanly is flagged `ready-for-human` rather than pushed through.
-
-**At a stop:** leave the branch at a clean commit → tick the completed sub-issues on the tracking issue → post a short handoff comment on the tracking issue (what's done, the next unblocked sub-issue, any decisions not yet in docs; `/handoff` can draft it) → summarise to the human. Next session resumes from the tracking issue + branch log.
+### Stay inside the working directory
+Auto mode runs with `permissions.blockReadsOutsideWorkingDirectories`: a read outside the session's working directory is blocked, and a Bash command whose paths can't be resolved statically stops for a human prompt. Keep every command checkable:
+- Run Bash from the session root with **absolute paths under the session's own working directory** (in a worktree, that is the worktree root, not the main checkout), one command per purpose. A leading `cd`, a `../` path, or a path built from `$VAR` / `$(...)` can't be resolved, so it prompts even when the target is inside the repo.
+- Read another branch's file with `git show <branch>:<path>` rather than through another worktree's directory.
+- Create worktrees under `.claude/worktrees/<name>` (`claude --worktree`), which keeps them inside the main checkout's boundary.
 
 ### End-of-session summary
 - What was built
@@ -223,7 +210,7 @@ Issues are tracked in GitHub Issues. See `docs/agents/issue-tracker.md`.
 
 ### Issue authoring (planning gate)
 
-Non-trivial features are planned into issues before any code. `/to-issues` and `/grill-with-docs` are generic global skills; the GigLoop-specific requirements their output must meet live in `docs/agents/issue-authoring.md`. **When authoring issues for this repo, conform to that spec and get the human's approval before coding.**
+Non-trivial features are planned into issues before any code. `/to-spec`, `/to-tickets` and `/grill-with-docs` are generic global skills; the GigLoop-specific requirements their output must meet live in `docs/agents/issue-authoring.md`. **When authoring issues for this repo, conform to that spec and get the human's approval before building.**
 
 ### Strategic shaping (North Star)
 
@@ -231,11 +218,11 @@ Non-trivial features are planned into issues before any code. `/to-issues` and `
 
 ### Triage labels
 
-Default label vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix, in-progress). See `docs/agents/triage-labels.md`.
+Default label vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix, escalate-to-grill). A ticket's label says who builds it; a parent's says whether the spec is ready to build. See `docs/agents/triage-labels.md`.
 
-### Fleet (concurrent sessions) & batch triage
+### Building & batch triage
 
-Running several interactive sessions in parallel, and running `/triage` in batch over the `needs-triage` pile, are both governed by `docs/agents/fleet.md` — read it before doing either. Key rules: claim via `in-progress` before coding; surfaces must be disjoint; batch triage fans out one sub-agent per issue and may never approve schema/lifecycle/cross-feature issues itself.
+Building a spec (`/implement-spec`, worktree bootstrap, schema lock, merge window) and running `/triage` in batch over the `needs-triage` pile are both governed by `docs/agents/building.md`. Read it before doing either. Batch triage fans out one sub-agent per issue and may never approve schema, lifecycle or cross-feature issues itself.
 
 ### Domain docs
 

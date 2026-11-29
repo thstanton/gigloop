@@ -100,6 +100,8 @@ A contract document associated with a [[Booking]]. A Booking can have many Contr
 - *SIGNED*: client has signed via the [[Portal]]; content read-only.
 - *VOID*: superseded or cancelled by the musician. A new Contract can be created on the same Booking once the previous one is voided.
 
+**Resend (#1093, per ADR-0042's resend decision):** A `SENT` or `SIGNED` Contract may be emailed again — for example, if the client lost the email or their email address was corrected — as a fresh [[Communication]] containing the Portal link, never the contract document. Resending changes nothing about the Contract: same content, same status, no new Contract, and no DRAFT-only send transition. The default email template follows the status: `SENT` uses the contract cover, implicitly bundling a deposit only when its invoice is `DRAFT` or `ISSUED` (#1000); `SIGNED` uses `contract_received`. The musician may change the selected template in the compose sheet. `DRAFT` is sent, not resent; `VOID` cannot be sent. Mirrors invoice resend (ADR-0042 addendum). Voiding and re-creating is **not** the way to resend.
+
 **Fields:**
 - `content` — Tiptap JSON; the contract body with variables already substituted as plain text at creation time (same as the former `Booking.contractContent`). Authoritative source for what the client reads on the Portal. See ADR-0013.
 - `status` — `DRAFT | SENT | SIGNED | VOID`
@@ -159,6 +161,8 @@ The consequence is deliberate and must be stated plainly in the UI: *a payment t
 **Editing and sending an invoice is owner-agnostic:** operations on an invoice that already exists — read, edit, line items, and ultimately every transition — act on the invoice by id, deriving the owner from its own FK rather than from the path. Only *creation* is owner-scoped, because before an invoice exists there is no owner to derive from. See ADR-0069.
 
 **A stranded issue can be repaired:** an `Issued` invoice that has no stored PDF (generation failed after the status committed) may be issued again — the number and dates are not reallocated, only the missing artifact is produced. The moment the artifact exists the invoice is frozen again. See ADR-0070.
+
+**Bill to:** every Invoice names a **bill-to contact** (defaulting to the booking's customer). The issued document's *Bill to* shows that contact's name and postal address as they stood **at issue** — the document is frozen then, so a later address change never alters an issued invoice. An address is never required: with none on file the name stands alone, and the musician is nudged to add one *before* issuing, while it can still make it onto the document.
 
 **Draft state:** a draft invoice has no invoiceNumber, issueDate, or dueDate. These display as "—" in the UI.
 

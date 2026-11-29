@@ -78,24 +78,23 @@ export function activeInvoiceOf(isDeposit: boolean, invoices: Invoice[]): Invoic
 }
 
 /**
- * Whether a deposit invoice exists in **any** state, including VOID (#756). This is what the
- * contract-send shortcut checks to decide which cover to pre-select — the combined "Contract &
- * deposit email" when one exists, otherwise the plain contract cover (`contractCoverTemplateFor`).
- * Deliberately distinct from `activeInvoiceOf(true, …)`, which asks whether a *usable* (non-void)
- * deposit invoice exists — that is the right question for a hint about attaching one, but the
- * wrong one for the shortcut's pre-selection.
+ * Whether a deposit invoice is still eligible to be bundled into the contract-send shortcut (#1000).
+ * DRAFT and ISSUED invoices have not been delivered yet; SENT and PAID invoices must not be
+ * silently resent as a side effect of sending the contract. VOID invoices are not attachable.
  *
  * Not a visibility gate: the compose picker (`isComposableEmailTemplate`) offers every
  * invoice-cover template regardless of invoice presence and warns on a missing attachment instead
  * (`getAttachmentState`) — see #928.
  */
 export function hasAnyDepositInvoice(invoices: Invoice[]): boolean {
-  return invoices.some((inv) => inv.isDeposit);
+  return invoices.some(
+    (inv) => inv.isDeposit && (inv.status === 'DRAFT' || inv.status === 'ISSUED'),
+  );
 }
 
 /**
- * The cover-email template the contract-send shortcut pre-selects (#756). When a deposit invoice
- * exists it offers the combined "Contract & deposit email"; otherwise the plain contract cover.
+ * The cover-email template the contract-send shortcut pre-selects (#756 / #1000). A deposit that
+ * has not yet been sent is bundled; after it is SENT or PAID, the shortcut offers contract-only.
  * Keyed off `hasAnyDepositInvoice` so both booking-detail layouts derive it identically.
  */
 export function contractCoverTemplateFor(

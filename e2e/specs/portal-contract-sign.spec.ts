@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { prisma } from '../support/prisma';
+import { STORAGE_STATE } from '../support/paths';
 import { seedBookingWithSentContract, type BookingWithSentContract } from '../support/seed';
 
 // The unauthenticated client-facing contract-signing journey (ADR-0048 §7, slice
@@ -61,12 +62,81 @@ test.describe('portal contract signing', () => {
     await page.waitForURL(new RegExp(`/booking/${fixture.portalToken}$`));
     await expect(page.getByText(/Contract signed/)).toBeVisible();
     // The signed-contract PDF was generated + stored (→ fake storage in test mode).
-    await expect(page.getByRole('link', { name: 'Signed contract' })).toBeVisible();
+    const signedContractLink = page.getByRole('link', { name: 'Signed contract' });
+    await expect(signedContractLink).toBeVisible();
+
+    // Check the download host, not just that the link resolves: the Vite proxy
+    // can make a frontend-relative `/api/...` link appear to work locally.
+    const href = await signedContractLink.getAttribute('href');
+    expect(href).not.toBeNull();
+    const downloadUrl = new URL(href!, page.url());
+    expect(downloadUrl.host).not.toBe(new URL(page.url()).host);
+    expect(downloadUrl.pathname).toMatch(/^\/api\/booking\/[^/]+\/documents\/[^/]+$/);
 
     // DB: the contract is now SIGNED, with a captured signature + timestamp.
     const contract = await prisma.contract.findUnique({ where: { id: fixture.contractId } });
     expect(contract?.status).toBe('SIGNED');
     expect(contract?.signedAt).not.toBeNull();
     expect(contract?.signatureDataUrl?.startsWith('data:image/png')).toBe(true);
+  });
+
+  test('resend a SENT contract without changing its portal document or lifecycle', async ({
+    browser,
+    page,
+  }) => {
+    const adminContext = await browser.newContext({
+      storageState: STORAGE_STATE,
+      viewport: { width: 375, height: 812 },
+    });
+
+    try {
+      const adminPage = await adminContext.newPage();
+      let contractTransitionCalled = false;
+      adminPage.on('request', (request) => {
+        if (request.url().includes(`/contracts/${fixture.contractId}/send`)) {
+          contractTransitionCalled = true;
+        }
+      });
+
+      const contractBefore = await prisma.contract.findUnique({ where: { id: fixture.contractId } });
+      expect(contractBefore?.status).toBe('SENT');
+      const communicationsBefore = await prisma.communication.count({
+        where: { bookingId: fixture.bookingId },
+      });
+
+      await adminPage.goto(`/admin/bookings/${fixture.bookingId}`);
+      const mobile = adminPage.getByTestId('booking-detail-mobile');
+      await mobile.getByRole('tab', { name: 'Info' }).click();
+      await mobile.getByRole('button', { name: 'Actions', exact: true }).first().click();
+      await adminPage.getByRole('button', { name: 'Resend', exact: true }).click();
+
+      await expect(
+        adminPage.getByText('This contract was already sent — sending again will resend the portal link.'),
+      ).toBeVisible();
+      await adminPage.getByRole('button', { name: 'Resend', exact: true }).click();
+
+      await expect
+        .poll(() => prisma.communication.count({ where: { bookingId: fixture.bookingId } }))
+        .toBe(communicationsBefore + 1);
+
+      const contractAfter = await prisma.contract.findUnique({ where: { id: fixture.contractId } });
+      const latestCommunication = await prisma.communication.findFirst({
+        where: { bookingId: fixture.bookingId, status: 'SENT' },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(contractTransitionCalled).toBe(false);
+      expect(contractAfter?.status).toBe('SENT');
+      expect(contractAfter?.updatedAt).toEqual(contractBefore?.updatedAt);
+      expect(contractAfter?.content).toEqual(contractBefore?.content);
+      expect(latestCommunication).not.toBeNull();
+
+      // The same portal link remains live after the resend; signing remains a separate client action.
+      await page.goto(`/booking/${fixture.portalToken}/contract`);
+      await expect(
+        page.getByRole('heading', { name: 'E2E Contract-Sign Booking', level: 1 }),
+      ).toBeVisible();
+    } finally {
+      await adminContext.close();
+    }
   });
 });

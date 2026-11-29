@@ -64,7 +64,11 @@ const SheetContent = React.forwardRef<
       <SheetOverlay />
       <SheetPrimitive.Content
         ref={ref}
-        className={cn(sheetVariants({ side }), className)}
+        className={cn(
+          sheetVariants({ side }),
+          (side === "left" || side === "right") && "overflow-y-auto",
+          className
+        )}
         onOpenAutoFocus={(e) => {
           // onOpenAutoFocus fires before Radix calls focusFirst(), so
           // document.activeElement is still the trigger button here.

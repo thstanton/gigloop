@@ -10,7 +10,12 @@ import { invoiceOwnerRoute } from '@/lib/invoiceActionRouting';
 import { toast } from '@/lib/hooks/use-toast';
 import {
   getInvoiceIdForTemplate,
+  getInvoiceForTemplate,
+  getInvoiceSendBlockedReason,
   getAttachmentState,
+  isContractResend,
+  isInvoiceResend,
+  isInvoiceBearingTemplate,
   isComposableEmailTemplate,
   findPreselectTemplateId,
   computeInvoiceDateDefaults,
@@ -23,7 +28,14 @@ import {
   type AttachmentState,
   type SeriesComposeTarget,
 } from './composeHelpers';
-import type { BookingDetail, ChecklistItem, Contact, Invoice, Template } from '@/types/api';
+import type {
+  BuiltInTemplateType,
+  BookingDetail,
+  ChecklistItem,
+  Contact,
+  Invoice,
+  Template,
+} from '@/types/api';
 
 interface RenderResult {
   subject: string;
@@ -40,7 +52,7 @@ interface UseComposeEmailArgs {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTemplateType?: string;
-  onAfterSend?: (templateType: string | null) => void;
+  onAfterSend?: (templateType: BuiltInTemplateType | null) => void;
   /**
    * Present ⇒ the sheet was opened to send a *series* invoice (#847). Everything owner-shaped —
    * which templates are offered, who the recipient is, and where render/send post — follows from
@@ -57,6 +69,8 @@ export interface ComposeEmailViewModel {
   selectedTemplateId: string;
   setSelectedTemplateId: (id: string) => void;
   attachmentState: AttachmentState;
+  isResend: boolean;
+  resendNote: string | null;
   showDateFields: boolean;
   formIssueDate: string;
   setFormIssueDate: (value: string) => void;
@@ -69,6 +83,7 @@ export interface ComposeEmailViewModel {
   editor: Editor | null;
   sendError: string | null;
   musicInviteBlocked: boolean;
+  invoiceSendBlockedReason: string | null;
   // #757: cross-suggest the combined contract + deposit send when composing only one half.
   showCreateContractHint: boolean;
   showCreateDepositHint: boolean;
@@ -154,13 +169,19 @@ export function useComposeEmail({
   const invoiceId = getInvoiceIdForTemplate(selectedType, invoices, series);
   // The series invoice is not in the booking's list (it belongs to no booking) — take it from the
   // target that carried it rather than searching a list it can never be in (#844).
-  const invoiceForSend =
-    series && series.invoice.id === invoiceId
-      ? series.invoice
-      : invoices.find((i) => i.id === invoiceId);
+  const invoiceForSend = getInvoiceForTemplate(selectedType, invoices, series);
   const attachmentState = getAttachmentState(selectedType, invoices, series);
+  const isContractEmailResend = isContractResend(selectedType, booking.activeContract);
+  const isInvoiceResendForSend = isInvoiceResend(invoiceForSend);
+  const isResend = isInvoiceResendForSend || isContractEmailResend;
+  const resendNotes = [
+    isContractEmailResend && 'This contract was already sent — sending again will resend the portal link.',
+    isInvoiceResendForSend && 'This invoice was already sent — sending again will resend it.',
+  ].filter(Boolean);
+  const resendNote = resendNotes.length > 0 ? resendNotes.join(' ') : null;
   // Route to invoice send endpoint for any non-void invoice template (ISSUED or DRAFT).
   const isInvoiceEmail = !!invoiceId;
+  const invoiceSendBlockedReason = getInvoiceSendBlockedReason(invoiceForSend?.status);
   // Date fields are only needed for DRAFT invoices — ISSUED already have dates from issue time.
   const showDateFields = isInvoiceEmail && invoiceForSend?.status === 'DRAFT';
 
@@ -261,11 +282,13 @@ export function useComposeEmail({
     onError: (err) => {
       // #631: the API rejects a music-form invite for an unpublished form with 409 — surface the
       // reason instead of the generic connectivity message.
-      setSendError(
-        err instanceof ApiError && err.status === 409
-          ? 'Publish the music form before you can send its invite.'
-          : 'Failed to send email. Check your internet connection and try again.',
-      );
+      if (err instanceof ApiError && err.status === 400) {
+        setSendError('This invoice can no longer be sent — refresh and try again');
+      } else if (err instanceof ApiError && err.status === 409) {
+        setSendError('Publish the music form before you can send its invite.');
+      } else {
+        setSendError('Failed to send email. Check your internet connection and try again.');
+      }
     },
   });
 
@@ -278,6 +301,8 @@ export function useComposeEmail({
     selectedTemplateId,
     setSelectedTemplateId,
     attachmentState,
+    isResend,
+    resendNote,
     showDateFields,
     formIssueDate,
     setFormIssueDate,
@@ -290,6 +315,7 @@ export function useComposeEmail({
     editor,
     sendError,
     musicInviteBlocked,
+    invoiceSendBlockedReason,
     showCreateContractHint,
     showCreateDepositHint,
     canSend: canSendEmail({
@@ -301,6 +327,8 @@ export function useComposeEmail({
       showDateFields,
       formIssueDate,
       musicInviteBlocked,
+      isInvoiceEmail: isInvoiceBearingTemplate(selectedType),
+      invoiceStatus: invoiceForSend?.status,
     }),
     sending: sendMutation.isPending,
     send: () => sendMutation.mutate(),

@@ -23,6 +23,7 @@ import ChecklistSection, { clientDisplayName } from '@/features/bookings/Checkli
 import { contractCoverTemplateFor } from '@/lib/invoiceDerivations';
 import { apiGet } from '@/lib/api';
 import type {
+  BuiltInTemplateType,
   Invoice,
   BookingDetail,
   MusicFormConfig,
@@ -142,7 +143,7 @@ export function BookingDetailMobile({ bookingId }: BookingDetailMobileProps) {
     missingConcern(musicOff, { icon: <ClipboardList size={16} />, label: 'Music form', actionLabel: 'Set up', onAction: () => turnOnMusicForm.mutate() }),
   ].filter((concern): concern is AddToTheDayConcern => concern !== null);
 
-  function openCompose(templateType?: string) {
+  function openCompose(templateType?: BuiltInTemplateType) {
     setSearchParams(templateType ? { sheet: 'compose', templateType } : { sheet: 'compose' });
   }
 

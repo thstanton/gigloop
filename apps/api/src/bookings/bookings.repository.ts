@@ -1133,6 +1133,13 @@ export class BookingsRepository {
     });
   }
 
+  findDepositInvoiceStatuses(userId: string, bookingId: string) {
+    return this.prisma.invoice.findMany({
+      where: { bookingId, userId, isDeposit: true },
+      select: { status: true },
+    });
+  }
+
   async getMaxChecklistOrder(bookingId: string): Promise<number> {
     const result = await this.prisma.bookingChecklistItem.aggregate({
       where: { bookingId },

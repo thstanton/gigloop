@@ -32,8 +32,9 @@ export const isEmptyDraft = (i: InvoiceForRules, lineItemCount: number): boolean
 export const isRepairableIssue = (i: InvoiceForRules, hasDocument: boolean): boolean =>
   i.status === 'ISSUED' && !hasDocument;
 
-/** True when the invoice can be sent or marked-sent (status is ISSUED). */
-export const isSendable = (i: InvoiceForRules): boolean => i.status === 'ISSUED';
+/** True when an invoice can be sent or resent (ISSUED, SENT, or PAID). */
+export const isSendable = (i: InvoiceForRules): boolean =>
+  i.status === 'ISSUED' || i.status === 'SENT' || i.status === 'PAID';
 
 /**
  * True when the invoice can be voided.

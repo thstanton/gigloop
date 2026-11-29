@@ -139,7 +139,7 @@ describe('InvoicesService.send (integration) — DRAFT guard', () => {
         subject: 'Invoice',
         body: '<p>Hi</p>',
       }),
-    ).rejects.toThrow('Only issued invoices can be sent');
+    ).rejects.toThrow('Only issued, sent, or paid invoices can be sent');
   });
 });
 

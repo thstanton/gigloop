@@ -22,6 +22,7 @@ import type {
   BookingBand,
   BookingDetail,
   BookingListItem,
+  BuiltInTemplateType,
   Communication,
   Contract,
   Document,
@@ -58,7 +59,7 @@ export interface MobileBookingContentData {
 export interface MobileBookingContentActions {
   navigate: ReturnType<typeof useNavigate>;
   setSearchParams: (params: Record<string, string>) => void;
-  openCompose: (templateType?: string) => void;
+  openCompose: (templateType?: BuiltInTemplateType) => void;
   openEditInvoice: (invoice: Invoice) => void;
   onTurnOnMusicForm: () => void;
   onEditMusicForm: () => void;
@@ -194,6 +195,8 @@ function MobileContractsAndDocuments({ data, actions }: Readonly<Pick<MobileBook
           onEdit={() => setSearchParams({ sheet: 'contract' })}
           onPreview={() => setSearchParams({ sheet: 'contract', readOnly: 'true' })}
           onSend={() => openCompose(contractShortcutType)}
+          onResend={(templateType) => openCompose(templateType)}
+          contractShortcutType={contractShortcutType}
           onVoid={(confirmSignedVoid) => {
             const contractId = booking.activeContract?.id;
             if (contractId) contractActions.voidContract({ contractId, confirmSignedVoid });
