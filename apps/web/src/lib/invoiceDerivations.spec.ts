@@ -10,6 +10,7 @@ import {
   sentInvoiceOf,
   hasAnyDepositInvoice,
   contractCoverTemplateFor,
+  hasPrintableAddress,
   isDepositPercentageHintEligible,
 } from './invoiceDerivations';
 import type { Invoice } from '@/types/api';
@@ -252,5 +253,23 @@ describe('isDepositPercentageHintEligible (#758)', () => {
   it('is not eligible until the profile is known (never flashes on load)', () => {
     expect(isDepositPercentageHintEligible('1500.00', undefined)).toBe(false);
     expect(isDepositPercentageHintEligible('1500.00', null)).toBe(false);
+  });
+});
+
+// #1096: mirrors the API's formatAddress — the invoice prints an address when any of these lines is
+// set. `country` alone is not an address (a Contact's country defaults to GB).
+describe('hasPrintableAddress', () => {
+  const blank = { addressLine1: null, addressLine2: null, city: null, county: null, postcode: null, country: 'GB' };
+
+  it('is false when only the default country is set', () => {
+    expect(hasPrintableAddress(blank)).toBe(false);
+  });
+
+  it('is false when only a non-GB country is set', () => {
+    expect(hasPrintableAddress({ ...blank, country: 'IE' })).toBe(false);
+  });
+
+  it.each(['addressLine1', 'addressLine2', 'city', 'county', 'postcode'] as const)('is true when %s is set', (field) => {
+    expect(hasPrintableAddress({ ...blank, [field]: 'x' })).toBe(true);
   });
 });

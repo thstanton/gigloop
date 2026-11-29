@@ -162,6 +162,45 @@ export const DepositPercentageHintHiddenForNonDeposit: Story = {
   },
 };
 
+// #1096: a Draft billed to a contact with no address on file. The PDF would print the name only and
+// is frozen at issue, so a dismissible hint nudges the musician to add the address first. The
+// container resolves the bill-to contact and the edit link; the sheet only decides to show it.
+export const BillToAddressMissingHint: Story = {
+  args: {
+    invoice: draftInvoice,
+    billTo: { name: 'Jane Smith', hasAddress: false, editHref: '/admin/contacts/c1?edit=true' },
+  },
+  parameters: {
+    msw: {
+      handlers: [http.get('/api/me', () => HttpResponse.json({ preferences: { dismissedHints: [] } }))],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    const link = await canvas.findByRole('link', { name: /Add Jane Smith’s address to show it on the invoice/ });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/admin/contacts/c1?edit=true');
+  },
+};
+
+// #1096: once issued the PDF is frozen, so the nudge no longer applies.
+export const BillToAddressHintHiddenWhenIssued: Story = {
+  args: {
+    invoice: { ...draftInvoice, status: 'ISSUED' as const, invoiceNumber: 'INV-2026-007', issueDate: '2026-01-02' },
+    billTo: { name: 'Jane Smith', hasAddress: false, editHref: '/admin/contacts/c1?edit=true' },
+  },
+  parameters: {
+    msw: {
+      handlers: [http.get('/api/me', () => HttpResponse.json({ preferences: { dismissedHints: [] } }))],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await expect(canvas.findByText('Edit Invoice')).resolves.toBeVisible();
+    await expect(canvas.queryByText(/address to show it on the invoice/)).toBeNull();
+  },
+};
+
 // Edit mode: no preview line (preview is only shown on create)
 export const EditMode: Story = {
   args: { invoice: draftInvoice },

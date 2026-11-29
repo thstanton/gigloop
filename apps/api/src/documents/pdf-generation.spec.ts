@@ -52,6 +52,7 @@ const invoiceData: InvoicePdfData = {
   dueDate: null,
   isDeposit: false,
   clientName: 'Test Client',
+  clientAddress: null,
   lineItems: [{ description: 'Wedding performance', amount: '1500.00' }],
   depositTotal: null,
 };
@@ -208,6 +209,24 @@ describe('invoice letterhead', () => {
     const texts = collectText(buildInvoiceDefinition(invoiceData).content);
     expect(texts).not.toContain('12 Example Street');
     expect(texts.some((t) => t.startsWith('VAT: '))).toBe(false);
+  });
+});
+
+// #1096: the Bill to block prints the bill-to contact's address (pre-formatted by formatAddress)
+// one line per row under the name, and nothing extra when there is none.
+describe('invoice bill-to address', () => {
+  function billToTexts(data: InvoicePdfData): string[] {
+    const texts = collectText(buildInvoiceDefinition(data).content);
+    return texts.slice(texts.indexOf('Bill to') + 1, texts.indexOf('Description'));
+  }
+
+  it('renders the name, then each address line in order', () => {
+    const data = { ...invoiceData, clientAddress: '5 High Street\nBath\nSomerset\nBA1 1AA\nIE' };
+    expect(billToTexts(data)).toEqual(['Test Client', '5 High Street', 'Bath', 'Somerset', 'BA1 1AA', 'IE']);
+  });
+
+  it('renders only the name when the contact has no address', () => {
+    expect(billToTexts(invoiceData)).toEqual(['Test Client']);
   });
 });
 

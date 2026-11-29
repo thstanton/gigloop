@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import InvoiceSheet from './InvoiceSheet';
 import { apiPost, apiPatch, apiDelete } from '@/lib/api';
 import type { Invoice } from '@/types/api';
@@ -369,5 +370,47 @@ describe('InvoiceSheet — editing a booking invoice is unchanged in behaviour (
         expect.objectContaining({ amount: 650 }),
       );
     });
+  });
+});
+
+// #1096: the Bill to block prints the bill-to contact's address as it stands at issue, and the PDF
+// is then frozen. While the invoice can still be issued from this sheet (a Draft, or create mode),
+// a missing address gets a nudge; afterwards there is nothing the musician can do but void.
+describe('InvoiceSheet — bill-to address hint (#1096)', () => {
+  const noAddress = { name: 'Jane Smith', hasAddress: false, editHref: '/admin/contacts/c1?edit=true' };
+  const hintText = /Add Jane Smith’s address to show it on the invoice/;
+
+  function renderWithBillTo(inv: Invoice | undefined, billTo: typeof noAddress) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <InvoiceSheet bookingId="b1" invoice={inv} hasDepositInvoice={false} open onOpenChange={() => {}} billTo={billTo} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('links a Draft to editing its address-less bill-to contact', async () => {
+    renderWithBillTo(invoice(), noAddress);
+    const link = await screen.findByRole('link', { name: hintText });
+    expect(link).toHaveAttribute('href', '/admin/contacts/c1?edit=true');
+  });
+
+  it('shows in create mode, where Issue invoice also freezes the PDF', async () => {
+    renderWithBillTo(undefined, noAddress);
+    expect(await screen.findByRole('link', { name: hintText })).toBeInTheDocument();
+  });
+
+  it.each(['ISSUED', 'SENT', 'PAID', 'VOID'] as const)('is hidden for a %s invoice', async (status) => {
+    renderWithBillTo(invoice({ status, invoiceNumber: 'INV-1' }), noAddress);
+    await screen.findByText('Edit Invoice');
+    expect(screen.queryByText(hintText)).toBeNull();
+  });
+
+  it('is hidden when the bill-to contact has an address', async () => {
+    renderWithBillTo(invoice(), { ...noAddress, hasAddress: true });
+    await screen.findByText('Edit Invoice');
+    expect(screen.queryByText(hintText)).toBeNull();
   });
 });

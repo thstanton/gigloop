@@ -1,4 +1,4 @@
-import type { BuiltInTemplateType, Invoice } from '@/types/api';
+import type { BuiltInTemplateType, Contact, Invoice } from '@/types/api';
 
 // Pure, presentational derivations over a single Invoice or a list of them. The Invoice is one
 // polymorphic entity (bookingId XOR seriesId, ADR-0029/ADR-0063) — a series invoice has seriesId
@@ -106,4 +106,15 @@ export function contractCoverTemplateFor(
 /** The SENT invoice of the given kind, or undefined. */
 export function sentInvoiceOf(isDeposit: boolean, invoices: Invoice[]): Invoice | undefined {
   return invoices.find((inv) => inv.isDeposit === isDeposit && inv.status === 'SENT');
+}
+
+/**
+ * Whether an invoice's Bill to block will print an address for this contact (#1096). Mirrors the
+ * API's `formatAddress` (documents/letterhead.ts): any street, city, county or postcode line counts;
+ * `country` alone does not — a Contact's country defaults to GB, so it is set even with no address.
+ */
+export function hasPrintableAddress(
+  contact: Pick<Contact, 'addressLine1' | 'addressLine2' | 'city' | 'county' | 'postcode' | 'country'>,
+): boolean {
+  return [contact.addressLine1, contact.addressLine2, contact.city, contact.county, contact.postcode].some(Boolean);
 }

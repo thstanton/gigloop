@@ -152,6 +152,14 @@ function useInvoiceAction<TResult>(opts: {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+export interface BillToSummary {
+  name: string;
+  /** Whether the invoice PDF will print an address for this contact (`hasPrintableAddress`). */
+  hasAddress: boolean;
+  /** Route that opens this contact for editing. */
+  editHref: string;
+}
+
 interface Props {
   /**
    * Create mode only — the owner an invoice is created *for*. Every write on an invoice that
@@ -172,6 +180,13 @@ interface Props {
    * hint (create mode + the deposit toggle on).
    */
   depositPercentageHintEligible?: boolean;
+  /**
+   * The contact this invoice is (or, in create mode, will be) billed to (#1096). The container
+   * resolves it — the invoice's own bill-to when editing, the booking's customer when creating —
+   * along with whether the PDF will print an address for it and where to edit it. The sheet only
+   * decides whether to show the "add their address" hint (while the invoice can still be issued).
+   */
+  billTo?: BillToSummary;
   /** Called after create+issue completes — use to open the compose sheet for the new invoice. */
   onAfterIssue?: (invoice: Invoice) => void;
 }
@@ -184,12 +199,15 @@ export default function InvoiceSheet({
   onOpenChange,
   prefill,
   depositPercentageHintEligible = false,
+  billTo,
   onAfterIssue,
 }: Props) {
   const isEdit = !!invoice;
   const { isLoaded } = useAuth();
   const { isDismissed: depositHintDismissed, dismiss: dismissDepositHint } =
     useDismissibleHint('deposit-percentage-default');
+  const { isDismissed: billToHintDismissed, dismiss: dismissBillToHint } =
+    useDismissibleHint('bill-to-address');
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingFormValues, setPendingFormValues] = useState<FormValues | null>(null);
@@ -347,6 +365,10 @@ export default function InvoiceSheet({
   // link abandons this half-made invoice, so the copy promises the next time, not this one.
   const showDepositPercentageHint =
     !isEdit && isDeposit && depositPercentageHintEligible && !depositHintDismissed;
+  // #1096: the PDF is generated at issue and never regenerated, so nudge only while Issue is still
+  // ahead — create mode or a Draft. Never blocks issuing (many private clients need no address).
+  const canStillIssue = !isEdit || isDraft;
+  const showBillToAddressHint = canStillIssue && !!billTo && !billTo.hasAddress && !billToHintDismissed;
   const isIssuing = createAndIssueMutation.isPending || issueDraftMutation.isPending;
   // Issue is the single committing verb across create and draft-edit (ADR-0056).
   const confirmButtonLabel = isIssuing ? 'Issuing…' : 'Issue invoice';
@@ -386,6 +408,14 @@ export default function InvoiceSheet({
               >
                 Set a default deposit percentage and we&rsquo;ll work this out for you next time.
               </InlineHint>
+            )}
+
+            {showBillToAddressHint && (
+              <InlineHint
+                actionLabel={`Add ${billTo.name}’s address to show it on the invoice`}
+                href={billTo.editHref}
+                onDismiss={dismissBillToHint}
+              />
             )}
 
             {/* Edit mode: show deposit badge (not editable) */}

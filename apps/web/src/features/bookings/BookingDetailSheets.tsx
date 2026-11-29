@@ -19,7 +19,12 @@ import { useContractActions } from '@/lib/hooks/useContractActions';
 import { useBookingInvoices } from '@/lib/hooks/useBookingInvoices';
 import { useInvoice } from '@/lib/hooks/useInvoice';
 import { useSeriesInvoice } from '@/lib/hooks/useSeriesInvoice';
-import { isDepositPercentageHintEligible, depositAmount, coverTemplateFor } from '@/lib/invoiceDerivations';
+import {
+  isDepositPercentageHintEligible,
+  depositAmount,
+  coverTemplateFor,
+  hasPrintableAddress,
+} from '@/lib/invoiceDerivations';
 import { buildSetsDescription } from '@/lib/bookingSets';
 import { CopyEventDialog } from '@/features/bookings/CopyEventDialog';
 import ContractSheet from '@/features/bookings/ContractSheet';
@@ -32,13 +37,14 @@ import { OverviewQuickTweakSheet } from '@/features/bookings/OverviewQuickTweakS
 import { MusicQuickTweakSheet } from '@/features/bookings/MusicQuickTweakSheet';
 import ComposeEmailSheet from '@/features/communications/ComposeEmailSheet';
 import type { SeriesComposeTarget } from '@/features/communications/composeHelpers';
-import InvoiceSheet from '@/features/invoices/InvoiceSheet';
+import InvoiceSheet, { type BillToSummary } from '@/features/invoices/InvoiceSheet';
 import MarkSentDialog from '@/features/invoices/MarkSentDialog';
 import { apiGet } from '@/lib/api';
 import { isEnabled } from '@/lib/featureFlags';
 import { toast } from '@/lib/hooks/use-toast';
 import type {
   BookingDetail,
+  Contact,
   Invoice,
   Template,
   UserProfile,
@@ -63,6 +69,17 @@ function buildCreateDepositHref(
   const desc = buildSetsDescription(booking);
   if (desc) params.set('description', desc);
   return `/admin/bookings/${bookingId}?${params.toString()}`;
+}
+
+// #1096: who the invoice sheet's invoice is billed to — its own bill-to contact when editing (for a
+// series invoice, the series customer), else the booking's customer, which the API defaults to.
+function billToSummary(editingInvoice: Invoice | undefined, customer: Contact): BillToSummary {
+  const contact = editingInvoice?.billToContact ?? customer;
+  return {
+    name: contact.name,
+    hasAddress: hasPrintableAddress(contact),
+    editHref: `/admin/contacts/${contact.id}?edit=true`,
+  };
 }
 
 // #847: what the compose sheet needs to send a *series* invoice — the invoice itself plus the
@@ -288,6 +305,7 @@ export function BookingDetailSheets({ bookingId }: BookingDetailSheetsProps) {
         hasDepositInvoice={invoices.some((inv) => inv.isDeposit)}
         prefill={invoiceSheetPrefill}
         depositPercentageHintEligible={depositPercentageHintEligible}
+        billTo={billToSummary(editingInvoice, booking.customer)}
         // Held shut until an edit target has actually resolved: InvoiceSheet seeds its form
         // on the open transition only, so opening early would show a create-mode form and
         // never correct itself once the invoice arrived. Create mode (no invoiceId) is
