@@ -66,11 +66,13 @@ describe('lineupPickerData', () => {
     const current = [sharedLineup, eveningOnly];
     const ana = bandMember({
       id: 'm-ana',
+      contactId: 'c-ana',
       status: 'CONFIRMED',
       contact: { id: 'c-ana', name: 'Ana' },
     });
     const priya = bandMember({
       id: 'm-priya',
+      contactId: 'c-priya',
       status: 'INVITED',
       contact: { id: 'c-priya', name: 'Priya' },
     });
