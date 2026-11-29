@@ -22,7 +22,7 @@ export const DialogInput: Story = {
   name: 'The rename dialog accepts a role with existing instrument suggestions',
   play: async ({ args }) => {
     const dialog = within(await screen.findByRole('dialog'));
-    const input = dialog.getByRole('textbox', { name: 'Part' });
+    const input = dialog.getByRole('combobox', { name: 'Part' });
     await expect(dialog.getByRole('heading', { name: 'Rename part' })).toBeVisible();
     await expect(input).toHaveValue('Bass');
     await expect(input).toHaveAttribute('list');

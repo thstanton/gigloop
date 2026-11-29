@@ -265,7 +265,7 @@ export const DecideLater: Story = {
     const picker = within(await screen.findByRole('listbox'));
     await expect(picker.getByText('Your lineups')).toBeVisible();
     await expect(picker.getByText('My trio')).toBeVisible();
-    await expect(picker.getByText('Decide later')).toBeVisible();
+    await expect(picker.getByRole('option', { name: /Decide later/ })).toBeVisible();
   },
 };
 

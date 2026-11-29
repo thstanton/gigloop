@@ -72,7 +72,7 @@ export const RenamePart: Story = {
     await userEvent.click(await screen.findByText('Rename part'));
 
     const dialog = within(screen.getByRole('dialog'));
-    const input = dialog.getByRole('textbox', { name: 'Part' });
+    const input = dialog.getByRole('combobox', { name: 'Part' });
     await expect(input).toHaveValue('Bass');
     await userEvent.clear(input);
     await userEvent.type(input, 'Saxophone');

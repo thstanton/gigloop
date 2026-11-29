@@ -99,6 +99,7 @@ export function PlayerPicker({
   return (
     <ContactCombobox
       {...pickerData}
+      onCreate={pickerData.createContact}
       value={value}
       onChange={onChange}
       placeholder={placeholder}

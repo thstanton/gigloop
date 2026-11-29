@@ -41,6 +41,7 @@ export default function ContactPicker({
   return (
     <ContactCombobox
       {...pickerData}
+      onCreate={pickerData.createContact}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
