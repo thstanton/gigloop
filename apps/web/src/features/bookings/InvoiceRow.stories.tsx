@@ -196,6 +196,19 @@ export const SentWithPdf: Story = {
   },
 };
 
+export const SentResend: Story = {
+  args: {
+    invoice: { ...baseInvoice, status: 'SENT' },
+    pdfUrl: 'https://example.com/invoice.pdf',
+    handlers: { ...defaultHandlers, onSend: fn() },
+  },
+  play: async ({ args, canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }), { pointerEventsCheck: 0 });
+    await userEvent.click(await within(document.body).findByText('Resend'), { pointerEventsCheck: 0 });
+    await expect(args.handlers.onSend).toHaveBeenCalledWith(args.invoice);
+  },
+};
+
 export const SentOverdue: Story = {
   args: {
     invoice: { ...baseInvoice, status: 'SENT', dueDate: '2029-01-01' },

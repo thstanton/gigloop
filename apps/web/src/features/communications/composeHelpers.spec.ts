@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   getInvoiceIdForTemplate,
+  getInvoiceForTemplate,
   formatMissingVariables,
   getAttachmentState,
+  isInvoiceResend,
   isComposableEmailTemplate,
   findPreselectTemplateId,
   computeInvoiceDateDefaults,
@@ -10,6 +12,7 @@ import {
   buildSendRequest,
   canRenderEmail,
   canSendEmail,
+  getInvoiceSendBlockedReason,
   shouldSuggestCreatingContract,
   shouldSuggestCreatingDepositInvoice,
   EMAIL_TEMPLATE_OWNER,
@@ -51,6 +54,29 @@ const seriesInvoice = makeInvoice({
   seriesId: 's1',
   status: 'ISSUED',
   invoiceNumber: 'INV-0007',
+});
+
+describe('isInvoiceResend', () => {
+  it('is true for a resolved SENT or PAID invoice', () => {
+    expect(isInvoiceResend(makeInvoice({ status: 'SENT' }))).toBe(true);
+    expect(isInvoiceResend(makeInvoice({ status: 'PAID' }))).toBe(true);
+  });
+
+  it('is false when there is no invoice or the invoice is not yet sent', () => {
+    expect(isInvoiceResend(undefined)).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'DRAFT' }))).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'ISSUED' }))).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'VOID' }))).toBe(false);
+  });
+});
+
+describe('getInvoiceForTemplate', () => {
+  it('keeps a void invoice available to the send gate without treating it as an attachment', () => {
+    const voidDeposit = makeInvoice({ status: 'VOID', isDeposit: true });
+
+    expect(getInvoiceIdForTemplate('deposit_invoice_cover', [voidDeposit])).toBeUndefined();
+    expect(getInvoiceForTemplate('deposit_invoice_cover', [voidDeposit])?.status).toBe('VOID');
+  });
 });
 
 const seriesTarget: SeriesComposeTarget = {
@@ -598,6 +624,22 @@ describe('canSendEmail', () => {
 
   it('is true when all preconditions are met', () => {
     expect(canSendEmail(ready)).toBe(true);
+  });
+
+  it('requires invoice status ISSUED, SENT or PAID for invoice emails', () => {
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true, invoiceStatus: 'ISSUED' })).toBe(true);
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true, invoiceStatus: 'SENT' })).toBe(true);
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true, invoiceStatus: 'PAID' })).toBe(true);
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true, invoiceStatus: 'DRAFT' })).toBe(false);
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true, invoiceStatus: 'VOID' })).toBe(false);
+    expect(canSendEmail({ ...ready, isInvoiceEmail: true })).toBe(false);
+    expect(canSendEmail({ ...ready, invoiceStatus: 'DRAFT' })).toBe(true);
+  });
+
+  it('explains why draft and void invoices cannot be sent', () => {
+    expect(getInvoiceSendBlockedReason('DRAFT')).toBe('Issue this invoice before sending');
+    expect(getInvoiceSendBlockedReason('VOID')).toBe('This invoice is void and cannot be sent');
+    expect(getInvoiceSendBlockedReason('ISSUED')).toBeNull();
   });
 
   it('is false without an email, template or subject, or while busy', () => {

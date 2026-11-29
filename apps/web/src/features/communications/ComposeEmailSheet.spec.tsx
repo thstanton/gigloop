@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -103,6 +103,38 @@ const mockTemplate: Template = {
   content: {},
 };
 
+const mockDepositTemplate: Template = {
+  id: 'tpl-deposit',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  name: 'Deposit invoice email',
+  builtInType: 'deposit_invoice_cover',
+  content: {},
+};
+
+const mockContractCoverTemplate: Template = {
+  id: 'tpl-contract',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  name: 'Contract email',
+  builtInType: 'contract_cover',
+  content: {},
+};
+
+const mockContractAndDepositTemplate: Template = {
+  ...mockContractCoverTemplate,
+  id: 'tpl-contract-deposit',
+  name: 'Contract & deposit email',
+  builtInType: 'contract_and_deposit_cover',
+};
+
+const mockContractReceivedTemplate: Template = {
+  ...mockContractCoverTemplate,
+  id: 'tpl-contract-received',
+  name: 'Contract received',
+  builtInType: 'contract_received',
+};
+
 const mockRenderResult = {
   subject: 'Booking Confirmation - Summer Wedding',
   body: '<p>Dear Sarah,</p>',
@@ -128,6 +160,104 @@ function Wrapper() {
         open={open}
         onOpenChange={setOpen}
         initialTemplateType="confirmation"
+        onCreateContract={() => {}}
+        creatingContract={false}
+        createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
+      />
+    </QueryClientProvider>
+  );
+}
+
+function ResendWrapper({ status }: { status: 'DRAFT' | 'SENT' | 'PAID' | 'VOID' }) {
+  const [open, setOpen] = useState(true);
+  const invoice = {
+    id: 'dep-1',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    status,
+    isDeposit: true,
+    invoiceNumber: 'INV-2026-001',
+    issueDate: status === 'DRAFT' ? null : '2026-01-01',
+    dueDate: null,
+    paidAt: status === 'PAID' ? '2026-01-02T00:00:00Z' : null,
+    paymentReference: null,
+    bookingId: 'b1',
+    seriesId: null,
+    billToContactId: 'c1',
+    billToContact: mockContact,
+    lineItems: [],
+  } as unknown as Invoice;
+
+  return (
+    <QueryClientProvider client={makeClient()}>
+      <ComposeEmailSheet
+        bookingId="b1"
+        booking={mockBooking}
+        invoices={[invoice]}
+        checklist={[]}
+        defaultPaymentTermsDays={undefined}
+        open={open}
+        onOpenChange={setOpen}
+        onCreateContract={() => {}}
+        creatingContract={false}
+        createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
+      />
+    </QueryClientProvider>
+  );
+}
+
+function ContractResendWrapper({
+  status,
+  initialTemplateType,
+  depositStatus,
+}: {
+  status: 'SENT' | 'SIGNED';
+  initialTemplateType?: string;
+  depositStatus?: Invoice['status'];
+}) {
+  const [open, setOpen] = useState(true);
+  const invoices: Invoice[] = depositStatus
+    ? [
+        {
+          id: 'dep-1',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          status: depositStatus,
+          isDeposit: true,
+          invoiceNumber: 'INV-2026-001',
+          issueDate: '2026-01-01',
+          dueDate: null,
+          paidAt: depositStatus === 'PAID' ? '2026-01-02T00:00:00Z' : null,
+          paymentReference: null,
+          bookingId: 'b1',
+          seriesId: null,
+          billToContactId: 'c1',
+          billToContact: mockContact,
+          lineItems: [],
+        } as unknown as Invoice,
+      ]
+    : [];
+  return (
+    <QueryClientProvider client={makeClient()}>
+      <ComposeEmailSheet
+        bookingId="b1"
+        booking={{
+          ...mockBooking,
+          activeContract: {
+            id: 'contract-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            status,
+            content: { type: 'doc', content: [{ type: 'text', text: 'Agreed terms' }] },
+            signedAt: status === 'SIGNED' ? '2026-01-03T00:00:00Z' : null,
+          },
+        }}
+        invoices={invoices}
+        checklist={[]}
+        defaultPaymentTermsDays={undefined}
+        open={open}
+        onOpenChange={setOpen}
+        initialTemplateType={initialTemplateType}
         onCreateContract={() => {}}
         creatingContract={false}
         createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
@@ -175,6 +305,184 @@ describe('ComposeEmailSheet — mutation error recovery', () => {
     await waitFor(() => {
       expect(screen.queryByText(/failed to send email/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('shows curated guidance when the API rejects an invoice send with 400', async () => {
+    const user = userEvent.setup();
+    const { apiGet, apiPostVoid, ApiError } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') return Promise.resolve([mockTemplate, mockDepositTemplate]);
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockRejectedValueOnce(new ApiError(400, 'Bad Request'));
+
+    render(<ResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+    const sendBtn = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(sendBtn).toBeEnabled(), { timeout: 3000 });
+    await user.click(sendBtn);
+
+    expect(
+      await screen.findByText('This invoice can no longer be sent — refresh and try again'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the distinct music-form guidance for API 409 errors', async () => {
+    const user = userEvent.setup();
+    const { apiPostVoid, ApiError } = await import('@/lib/api');
+    vi.mocked(apiPostVoid).mockRejectedValueOnce(new ApiError(409, 'Conflict'));
+
+    render(<Wrapper />);
+
+    const sendBtn = await screen.findByRole('button', { name: /^send$/i });
+    await waitFor(() => expect(sendBtn).toBeEnabled(), { timeout: 3000 });
+    await user.click(sendBtn);
+
+    expect(
+      await screen.findByText('Publish the music form before you can send its invite.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('ComposeEmailSheet — manually selected invoice resend', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { apiGet, apiPostVoid } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') return Promise.resolve([mockTemplate, mockDepositTemplate]);
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockResolvedValue(undefined);
+  });
+
+  it.each(['SENT', 'PAID'] as const)(
+    'shows the resend note and action for a manually selected %s invoice',
+    async (status) => {
+      const user = userEvent.setup();
+      render(<ResendWrapper status={status} />);
+
+      await user.click(await screen.findByRole('combobox'));
+      await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+      expect(await screen.findByText('This invoice was already sent — sending again will resend it.')).toBeInTheDocument();
+      const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+      await waitFor(() => expect(resendButton).toBeEnabled());
+    },
+  );
+
+  it('disables sending a draft invoice and explains that it must be issued first', async () => {
+    const user = userEvent.setup();
+    render(<ResendWrapper status="DRAFT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+    expect(await screen.findByText('Issue this invoice before sending')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^send$/i })).toBeDisabled();
+  });
+
+  it('disables sending a void invoice and explains that it cannot be sent', async () => {
+    const user = userEvent.setup();
+    render(<ResendWrapper status="VOID" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+    expect(await screen.findByText('This invoice is void and cannot be sent')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^send$/i })).toBeDisabled();
+  });
+
+  it('uses the Resending label while the resend request is pending', async () => {
+    const user = userEvent.setup();
+    const { apiPostVoid } = await import('@/lib/api');
+    let completeSend: (() => void) | undefined;
+    vi.mocked(apiPostVoid).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          completeSend = resolve;
+        }),
+    );
+    render(<ResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+    const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(resendButton).toBeEnabled());
+    await user.click(resendButton);
+
+    expect(await screen.findByRole('button', { name: 'Resending…' })).toBeDisabled();
+    await act(async () => {
+      completeSend?.();
+    });
+  });
+});
+
+describe('ComposeEmailSheet — contract resend', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { apiGet, apiPostVoid } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') {
+        return Promise.resolve([
+          mockContractCoverTemplate,
+          mockContractAndDepositTemplate,
+          mockContractReceivedTemplate,
+        ]);
+      }
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockResolvedValue(undefined);
+  });
+
+  it.each([
+    { status: 'SENT' as const, templateType: 'contract_cover' },
+    { status: 'SIGNED' as const, templateType: 'contract_received' },
+  ])('shows resend state for the $status contract template', async ({ status, templateType }) => {
+    render(<ContractResendWrapper status={status} initialTemplateType={templateType} />);
+
+    expect(
+      await screen.findByText('This contract was already sent — sending again will resend the portal link.'),
+    ).toBeInTheDocument();
+    const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(resendButton).toBeEnabled());
+  });
+
+  it('shows resend state when a contract template is chosen manually', async () => {
+    const user = userEvent.setup();
+    render(<ContractResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Contract & deposit email' }));
+
+    expect(
+      await screen.findByText('This contract was already sent — sending again will resend the portal link.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^resend$/i })).toBeInTheDocument();
+  });
+
+  it('explains both resends when the combined template sends a SENT contract and deposit invoice', async () => {
+    const user = userEvent.setup();
+    render(
+      <ContractResendWrapper
+        status="SENT"
+        depositStatus="SENT"
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Contract & deposit email' }));
+
+    expect(
+      await screen.findByText(
+        'This contract was already sent — sending again will resend the portal link. This invoice was already sent — sending again will resend it.',
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^resend$/i })).toBeInTheDocument();
   });
 });
 

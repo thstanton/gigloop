@@ -40,9 +40,11 @@ describe('isRepairableIssue', () => {
 
 describe('isSendable', () => {
   it('is true for ISSUED', () => expect(isSendable(issued)).toBe(true));
+  it('is true for SENT and PAID so they can be resent', () => {
+    expect(isSendable(sent)).toBe(true);
+    expect(isSendable(paid)).toBe(true);
+  });
   it('is false for DRAFT', () => expect(isSendable(draft)).toBe(false));
-  it('is false for SENT', () => expect(isSendable(sent)).toBe(false));
-  it('is false for PAID', () => expect(isSendable(paid)).toBe(false));
   it('is false for VOID', () => expect(isSendable(voided)).toBe(false));
 });
 

@@ -13,6 +13,49 @@ describe('deriveShortcut', () => {
     ).toEqual({ shortcutType: 'send_email', shortcutTemplateType: 'quote' });
   });
 
+  describe('contract send template selection (#1000)', () => {
+    const contractSendRule = {
+      type: 'communicationSent',
+      templateTypes: ['contract_cover', 'contract_and_deposit_cover'],
+    };
+
+    it.each(['DRAFT', 'ISSUED'])('bundles a deposit invoice in %s status', (status) => {
+      expect(
+        deriveShortcut(contractSendRule, [{ status }]),
+      ).toEqual({
+        shortcutType: 'send_email',
+        shortcutTemplateType: 'contract_and_deposit_cover',
+      });
+    });
+
+    it.each(['SENT', 'PAID', 'VOID'])(
+      'uses contract-only for a deposit invoice in %s status',
+      (status) => {
+        expect(
+          deriveShortcut(contractSendRule, [{ status }]),
+        ).toEqual({
+          shortcutType: 'send_email',
+          shortcutTemplateType: 'contract_cover',
+        });
+      },
+    );
+
+    it('uses contract-only when no eligible deposit invoice exists', () => {
+      expect(
+        deriveShortcut(contractSendRule, []),
+      ).toEqual({
+        shortcutType: 'send_email',
+        shortcutTemplateType: 'contract_cover',
+      });
+      expect(
+        deriveShortcut(contractSendRule, [{ status: 'VOID' }]),
+      ).toEqual({
+        shortcutType: 'send_email',
+        shortcutTemplateType: 'contract_cover',
+      });
+    });
+  });
+
   it('maps a balance invoicePaid rule to the mark_balance_received shortcut (#653)', () => {
     expect(deriveShortcut({ type: 'invoicePaid', isDeposit: false }, [])).toEqual({
       shortcutType: 'mark_balance_received',

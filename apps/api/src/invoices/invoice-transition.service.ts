@@ -139,14 +139,16 @@ export class InvoiceTransitionService {
   }
 
   /**
-   * Send an invoice: retrieve the stored PDF and email it to the client, then mark SENT.
+   * Send or resend an invoice: retrieve the stored PDF and email it to the client.
    *
-   * Only ISSUED invoices can be sent — the PDF was stored at issue time, so what was
-   * previewed = what is in Documents = what the client receives.
+   * ISSUED invoices transition to SENT after a successful send. Resending a SENT or PAID invoice
+   * does not change invoice or checklist state; every send is recorded by CommunicationsService.
+   * The PDF is reused from issue time, so what was previewed = what is in Documents = what the
+   * client receives.
    */
   async send(userId: string, invoice: TransitionInvoice, dto: SendInvoiceDto): Promise<void> {
     if (!isSendable(invoice)) {
-      throw new BadRequestException('Only issued invoices can be sent');
+      throw new BadRequestException('Only issued, sent, or paid invoices can be sent');
     }
     const result = await this.documents.getStoredInvoicePdfBuffer(userId, invoice.id);
     if (!result) throw new BadRequestException('Issued invoice has no stored PDF — cannot send');
@@ -162,7 +164,9 @@ export class InvoiceTransitionService {
       attachments: [{ filename: `${invoice.invoiceNumber ?? 'invoice'}.pdf`, content: result.buffer }],
       documentId: result.documentId ?? undefined,
     });
-    await this.invoicesRepo.markSentById(invoice.id);
+    if (invoice.status === 'ISSUED') {
+      await this.invoicesRepo.markSentById(invoice.id);
+    }
   }
 
   /**
@@ -170,7 +174,7 @@ export class InvoiceTransitionService {
    * Number and dates are already set at issue time — this simply transitions to SENT.
    */
   async markSent(invoice: TransitionInvoice, _dto: MarkSentDto): Promise<Invoice> {
-    if (!isSendable(invoice)) {
+    if (invoice.status !== 'ISSUED') {
       throw new BadRequestException('Only issued invoices can be marked as sent');
     }
     return this.invoicesRepo.markSentById(invoice.id);

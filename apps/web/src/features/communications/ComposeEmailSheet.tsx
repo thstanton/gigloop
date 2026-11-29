@@ -19,7 +19,14 @@ import { InlineHint } from '@/components/common/InlineHint';
 import { TEMPLATE_DISPLAY } from '@/features/templates/templateMeta';
 import { formatMissingVariables, type AttachmentState, type SeriesComposeTarget } from './composeHelpers';
 import { useComposeEmail } from './useComposeEmail';
-import type { ChecklistItem, Contact, Invoice, Template, BookingDetail } from '@/types/api';
+import type {
+  BuiltInTemplateType,
+  BookingDetail,
+  ChecklistItem,
+  Contact,
+  Invoice,
+  Template,
+} from '@/types/api';
 
 interface Props {
   bookingId: string;
@@ -30,7 +37,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTemplateType?: string;
-  onAfterSend?: (templateType: string | null) => void;
+  onAfterSend?: (templateType: BuiltInTemplateType | null) => void;
   /** #757 Hint A action: create the contract, then open its editor (same as the checklist shortcut). */
   onCreateContract: () => void;
   /** True while the create-contract mutation is in flight — disables hint A to prevent a double-fire. */
@@ -256,6 +263,8 @@ function ComposeHints({
 function ComposeEmailSheetBody(props: Props) {
   const { bookingId, booking, onOpenChange, onCreateContract, creatingContract, createDepositInvoiceHref } = props;
   const vm = useComposeEmail(props);
+  const sendLabel = vm.isResend ? 'Resend' : 'Send';
+  const sendingLabel = vm.isResend ? 'Resending…' : 'Sending…';
 
   return (
     <>
@@ -272,6 +281,10 @@ function ComposeEmailSheetBody(props: Props) {
           musicFormPublished={booking.portalVisibility.musicForm?.visible ?? false}
         />
         <AttachmentIndicator state={vm.attachmentState} />
+        {vm.invoiceSendBlockedReason && (
+          <p className="text-base text-status-cancelled">{vm.invoiceSendBlockedReason}</p>
+        )}
+        {vm.resendNote && <p className="text-base text-muted">{vm.resendNote}</p>}
         {vm.showDateFields && (
           <InvoiceDateFields
             issueDate={vm.formIssueDate}
@@ -300,7 +313,7 @@ function ComposeEmailSheetBody(props: Props) {
           Cancel
         </Button>
         <Button onClick={vm.send} disabled={!vm.canSend}>
-          {vm.sending ? 'Sending…' : 'Send'}
+          {vm.sending ? sendingLabel : sendLabel}
         </Button>
       </div>
     </>

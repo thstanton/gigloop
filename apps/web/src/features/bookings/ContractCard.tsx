@@ -8,7 +8,13 @@ import { cn } from '@/lib/utils';
 import { openDocument } from '@/lib/api';
 import { toast } from '@/lib/hooks/use-toast';
 import { formatDate } from '@/lib/formatters';
-import type { BookingDetail, Contract, ContractStatus, Document } from '@/types/api';
+import type {
+  BookingDetail,
+  BuiltInTemplateType,
+  Contract,
+  ContractStatus,
+  Document,
+} from '@/types/api';
 
 function getContractDate(contract: Contract, status: ContractStatus | null): string | null {
   if (status === 'SIGNED' && contract.signedAt) return formatDate(contract.signedAt);
@@ -40,13 +46,25 @@ function getContractActions(
     onEdit: () => void;
     onPreview: () => void;
     onSend: () => void;
+    onResend: (templateType: BuiltInTemplateType) => void;
+    contractShortcutType: 'contract_cover' | 'contract_and_deposit_cover';
     onVoid: (confirmSignedVoid: boolean) => void;
     onDelete: () => void;
     isVoiding: boolean;
     isDeleting: boolean;
   }
 ): RowAction[] {
-  const { onEdit, onPreview, onSend, onVoid, onDelete, isVoiding, isDeleting } = handlers;
+  const {
+    onEdit,
+    onPreview,
+    onSend,
+    onResend,
+    contractShortcutType,
+    onVoid,
+    onDelete,
+    isVoiding,
+    isDeleting,
+  } = handlers;
 
   if (status === 'DRAFT') {
     return [
@@ -64,6 +82,7 @@ function getContractActions(
 
   if (status === 'SENT') {
     return [
+      { label: 'Resend', icon: <Send size={16} />, onClick: () => onResend(contractShortcutType) },
       { label: 'Preview', icon: <Eye size={16} />, onClick: onPreview },
       {
         label: 'Void',
@@ -77,6 +96,7 @@ function getContractActions(
 
   if (status === 'SIGNED') {
     const actions: RowAction[] = [
+      { label: 'Resend', icon: <Send size={16} />, onClick: () => onResend('contract_received') },
       { label: 'Preview', icon: <Eye size={16} />, onClick: onPreview },
     ];
     if (contractDoc) {
@@ -112,6 +132,8 @@ export interface ContractCardProps {
   onEdit: () => void;
   onPreview: () => void;
   onSend: () => void;
+  onResend: (templateType: BuiltInTemplateType) => void;
+  contractShortcutType: 'contract_cover' | 'contract_and_deposit_cover';
   onVoid: (confirmSignedVoid: boolean) => void;
   onDelete: () => void;
 }
@@ -126,6 +148,8 @@ export default function ContractCard({
   onEdit,
   onPreview,
   onSend,
+  onResend,
+  contractShortcutType,
   onVoid,
   onDelete,
 }: Readonly<ContractCardProps>) {
@@ -145,7 +169,17 @@ export default function ContractCard({
   ) : null;
 
   const actions = status && status !== 'VOID'
-    ? getContractActions(status, contractDoc, { onEdit, onPreview, onSend, onVoid, onDelete, isVoiding: isVoidingContract, isDeleting: isDeletingContract })
+    ? getContractActions(status, contractDoc, {
+        onEdit,
+        onPreview,
+        onSend,
+        onResend,
+        contractShortcutType,
+        onVoid,
+        onDelete,
+        isVoiding: isVoidingContract,
+        isDeleting: isDeletingContract,
+      })
     : null;
 
   return (

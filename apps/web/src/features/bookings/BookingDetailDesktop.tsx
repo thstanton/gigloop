@@ -34,6 +34,7 @@ import { apiGet } from '@/lib/api';
 import { isEnabled } from '@/lib/featureFlags';
 import { EVENT_TYPE_LABELS } from '@/lib/constants';
 import type {
+  BuiltInTemplateType,
   Invoice,
   MusicFormConfig,
   BookingDetail,
@@ -73,7 +74,7 @@ interface DesktopBookingContentData {
 interface DesktopBookingContentActions {
   navigate: ReturnType<typeof useNavigate>;
   setSearchParams: ReturnType<typeof useSearchParams>[1];
-  openCompose: (templateType?: string) => void;
+  openCompose: (templateType?: BuiltInTemplateType) => void;
   openEditInvoice: (invoice: Invoice) => void;
 }
 
@@ -191,6 +192,8 @@ function DesktopBookingSidebar({ data, actions }: Readonly<{ data: DesktopBookin
           onEdit={() => setSearchParams({ sheet: 'contract' })}
           onPreview={() => setSearchParams({ sheet: 'contract', readOnly: 'true' })}
           onSend={() => openCompose(contractShortcutType)}
+          onResend={(templateType) => openCompose(templateType)}
+          contractShortcutType={contractShortcutType}
           onVoid={(confirmSignedVoid) => {
             const contractId = booking.activeContract?.id;
             if (contractId) contractActions.voidContract({ contractId, confirmSignedVoid });
@@ -253,7 +256,7 @@ export function BookingDetailDesktop({ bookingId }: BookingDetailDesktopProps) {
   // 'deposit_received')` was always false and the combined email was never offered.
   const contractShortcutType = contractCoverTemplateFor(invoices);
 
-  function openCompose(templateType?: string) {
+  function openCompose(templateType?: BuiltInTemplateType) {
     setSearchParams(templateType ? { sheet: 'compose', templateType } : { sheet: 'compose' });
   }
 

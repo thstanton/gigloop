@@ -101,6 +101,58 @@ export function getInvoiceIdForTemplate(
   return undefined;
 }
 
+/**
+ * The invoice associated with a template, including a void invoice for the send gate. A void
+ * invoice is not an attachment candidate (`getInvoiceIdForTemplate` intentionally excludes it),
+ * but retaining its status lets the compose surface explain why sending is blocked.
+ */
+export function getInvoiceForTemplate(
+  type: BuiltInTemplateType | null,
+  invoices: Invoice[],
+  series?: SeriesComposeTarget,
+): Invoice | undefined {
+  const invoiceId = getInvoiceIdForTemplate(type, invoices, series);
+  if (invoiceId) {
+    return series?.invoice.id === invoiceId
+      ? series.invoice
+      : invoices.find((invoice) => invoice.id === invoiceId);
+  }
+
+  if (type === 'deposit_invoice_cover' || type === 'contract_and_deposit_cover') {
+    return invoices.find((invoice) => invoice.isDeposit && invoice.status === 'VOID');
+  }
+  if (type === 'balance_invoice_cover') {
+    return invoices.find((invoice) => !invoice.isDeposit && invoice.status === 'VOID');
+  }
+  return undefined;
+}
+
+/** Whether the selected template includes an invoice attachment. */
+export function isInvoiceBearingTemplate(type: BuiltInTemplateType | null): boolean {
+  return !!type && ATTACHMENT_TEMPLATE_TYPES.includes(type);
+}
+
+/** True when this compose email will resend an already-sent invoice. */
+export function isInvoiceResend(invoice: Invoice | undefined): boolean {
+  return invoice?.status === 'SENT' || invoice?.status === 'PAID';
+}
+
+/** True when a contract email is being sent for a contract that has already been sent or signed. */
+export function isContractResend(
+  type: BuiltInTemplateType | null,
+  contract: Contract | null,
+): boolean {
+  const isContractEmail = type?.startsWith('contract_') ?? false;
+  return isContractEmail && (contract?.status === 'SENT' || contract?.status === 'SIGNED');
+}
+
+/** Inline explanation for invoice states that cannot be sent. */
+export function getInvoiceSendBlockedReason(status: Invoice['status'] | undefined): string | null {
+  if (status === 'DRAFT') return 'Issue this invoice before sending';
+  if (status === 'VOID') return 'This invoice is void and cannot be sent';
+  return null;
+}
+
 function resolveAttachmentFilename(invoice: Invoice | undefined): string {
   if (invoice?.invoiceNumber) return `Invoice ${invoice.invoiceNumber}.pdf`;
   if (invoice?.seriesId) return 'Series invoice PDF';
@@ -320,6 +372,8 @@ interface SendGateOpts {
   sending: boolean;
   showDateFields: boolean;
   formIssueDate: string;
+  isInvoiceEmail?: boolean;
+  invoiceStatus?: Invoice['status'];
   // #533/#631: the selected template is the music-form invite but the form is not published — the
   // API would 409, so the Send button is blocked (not just the dropdown item) with an inline reason.
   musicInviteBlocked?: boolean;
@@ -328,6 +382,14 @@ interface SendGateOpts {
 /** Whether the Send button is enabled. */
 export function canSendEmail(opts: SendGateOpts): boolean {
   if (opts.musicInviteBlocked) return false;
+  if (
+    opts.isInvoiceEmail &&
+    opts.invoiceStatus !== 'ISSUED' &&
+    opts.invoiceStatus !== 'SENT' &&
+    opts.invoiceStatus !== 'PAID'
+  ) {
+    return false;
+  }
   const ready = opts.hasEmail && opts.hasTemplate && opts.hasSubject && !opts.rendering && !opts.sending;
   return ready && datesReady(opts.showDateFields, opts.formIssueDate);
 }

@@ -55,6 +55,7 @@ type MockRepo = {
   deleteSet: jest.Mock;
   findUserProfile: jest.Mock;
   findChecklistItems: jest.Mock;
+  findDepositInvoiceStatuses: jest.Mock;
   countNonVoidInvoices: jest.Mock;
   updateSeries: jest.Mock;
   findChecklistItemsForReminders: jest.Mock;
@@ -131,6 +132,7 @@ function makeRepo(): MockRepo {
     deleteSet: jest.fn(),
     findUserProfile: jest.fn(),
     findChecklistItems: jest.fn(),
+    findDepositInvoiceStatuses: jest.fn().mockResolvedValue([]),
     countNonVoidInvoices: jest.fn(),
     updateSeries: jest.fn(),
     findChecklistItemsForReminders: jest.fn().mockResolvedValue([]),
@@ -1964,6 +1966,46 @@ describe('BookingsService', () => {
       expect(steps[2].shortcutType).toBe('mark_contract_signed');
       // The goal itself rolls up — no goal-level shortcut.
       expect(result[0].shortcutType).toBeUndefined();
+    });
+
+    it('uses the current deposit invoice status rather than the checklist send-step state (#1000)', async () => {
+      const contractGoal = {
+        id: 'cg1', userId: 'u1', bookingId: 'b1', createdAt: now, updatedAt: now,
+        key: 'get_deposit_paid', label: 'Get the deposit paid', completedBy: 'USER',
+        state: 'PENDING', order: 1, dependsOn: [], autoCompleteRule: null,
+        requiredForStatus: 'CONFIRMED', completedAt: null, dueDate: null, dueDateRule: null,
+        steps: [
+          {
+            id: 'deposit-send', key: 'send_deposit_invoice', label: 'Send deposit invoice',
+            order: 1, kind: 'MILESTONE', completeMode: 'ACTION', state: 'PENDING',
+            completedBy: 'USER', completedAt: null,
+            autoCompleteRule: { type: 'communicationSent', templateTypes: ['deposit_invoice_cover'] },
+          },
+        ],
+      };
+      const contractGoalWithSend = {
+        ...contractGoal,
+        key: 'get_contract_signed',
+        steps: [
+          {
+            id: 'contract-send', key: 'send_contract', label: 'Send contract',
+            order: 1, kind: 'MILESTONE', completeMode: 'ACTION', state: 'PENDING',
+            completedBy: 'USER', completedAt: null,
+            autoCompleteRule: {
+              type: 'communicationSent',
+              templateTypes: ['contract_cover', 'contract_and_deposit_cover'],
+            },
+          },
+        ],
+      };
+      repo.findOne.mockResolvedValue({ ...booking, musicFormConfig: null, musicFormResponse: null, contracts: [] });
+      repo.findChecklistItems.mockResolvedValue([contractGoal, contractGoalWithSend]);
+      repo.findDepositInvoiceStatuses.mockResolvedValue([{ status: 'SENT' }]);
+
+      const result = await service.getChecklist('u1', 'b1');
+
+      expect(repo.findDepositInvoiceStatuses).toHaveBeenCalledWith('u1', 'b1');
+      expect(result[1].steps?.[0].shortcutTemplateType).toBe('contract_cover');
     });
   });
 

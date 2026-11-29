@@ -115,12 +115,15 @@ function checklistSeedsForEnabledFeatures(items: ChecklistItemSeed[]): Checklist
   return items.filter((item) => isChecklistDefaultAvailable(item.key));
 }
 
-function resolveContractTemplate(items: Array<{ key: string | null }>): string {
-  // A booking expects a deposit when it carries the deposit deliverable. Detect both shapes
-  // (ADR-0057): the migrated multi-step goal (`get_deposit_paid`) or, on an un-migrated booking,
-  // the flat `deposit_received` item.
-  const hasDeposit = items.some((i) => i.key === 'get_deposit_paid' || i.key === 'deposit_received');
-  return hasDeposit ? 'contract_and_deposit_cover' : 'contract_cover';
+type DepositInvoiceStatus = { status: string };
+
+function resolveContractTemplate(depositInvoices: DepositInvoiceStatus[]): string {
+  // Checklist completion can lag behind "Mark as sent"; only the persisted invoice status tells
+  // whether bundling it would resend an already-delivered artifact (#1000).
+  const hasEligibleDeposit = depositInvoices.some(
+    ({ status }) => status === 'DRAFT' || status === 'ISSUED',
+  );
+  return hasEligibleDeposit ? 'contract_and_deposit_cover' : 'contract_cover';
 }
 
 // The shortcut for an invoiceExists step (ADR-0057 / #617). The create step (includeDraft) routes
@@ -134,7 +137,7 @@ function invoiceShortcutType(rule: Record<string, unknown>): string {
 
 export function deriveShortcut(
   rule: Record<string, unknown> | null,
-  items: Array<{ key: string | null }>,
+  depositInvoices: DepositInvoiceStatus[],
 ): { shortcutType?: string; shortcutTemplateType?: string } {
   if (!rule) return {};
   const type = rule['type'] as string | undefined;
@@ -145,7 +148,7 @@ export function deriveShortcut(
         templateTypes.includes('contract_cover') || templateTypes.includes('contract_and_deposit_cover');
       return {
         shortcutType: 'send_email',
-        shortcutTemplateType: isContractEmail ? resolveContractTemplate(items) : templateTypes[0],
+        shortcutTemplateType: isContractEmail ? resolveContractTemplate(depositInvoices) : templateTypes[0],
       };
     }
     case 'invoiceExists':
@@ -959,7 +962,10 @@ export class BookingsService {
 
   async getChecklist(userId: string, bookingId: string) {
     await this.assertOwnership(userId, bookingId);
-    const items = await this.repo.findChecklistItems(userId, bookingId);
+    const [items, depositInvoices] = await Promise.all([
+      this.repo.findChecklistItems(userId, bookingId),
+      this.repo.findDepositInvoiceStatuses(userId, bookingId),
+    ]);
     return items.map(({ steps, ...item }) => ({
       ...item,
       isBandGoal: isBandGoalKey(item.key),
@@ -967,7 +973,7 @@ export class BookingsService {
       updatedAt: item.updatedAt.toISOString(),
       completedAt: item.completedAt?.toISOString() ?? null,
       dueDate: item.dueDate?.toISOString() ?? null,
-      ...deriveShortcut(item.autoCompleteRule as Record<string, unknown> | null, items),
+      ...deriveShortcut(item.autoCompleteRule as Record<string, unknown> | null, depositInvoices),
       // Multi-step goal steps (ADR-0057). The client derives the active step + fold; the
       // active step's action (#611) routes via the same `deriveShortcut` the goal uses, so
       // both atomic goals and active steps share one shortcut-routing code path on the client.
@@ -983,7 +989,7 @@ export class BookingsService {
         completedBy: step.completedBy,
         completedAt: step.completedAt?.toISOString() ?? null,
         autoCompleteRule: step.autoCompleteRule as Record<string, unknown> | null,
-        ...deriveShortcut(step.autoCompleteRule as Record<string, unknown> | null, items),
+        ...deriveShortcut(step.autoCompleteRule as Record<string, unknown> | null, depositInvoices),
       })),
     }));
   }
