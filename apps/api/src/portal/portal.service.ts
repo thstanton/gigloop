@@ -110,17 +110,16 @@ export function isPortalVisibleDocument(
   return resolveDocumentVisibility(doc, activeContractId, 'CLIENT', bookingCancelled, ownedByBooking).visible;
 }
 
-// Access-controlled portal download routes (ADR-0059, #655). Emitted into the
-// portal payload and consumed as bare <a href> values, so they carry the full
-// path including the global `api` prefix and rely on the frontend's /api rewrite
-// (vercel.json) / vite dev proxy to reach the API. The portalToken in the path
-// is the auth, so a top-level navigation is sufficient and the endpoint 302s.
+// Access-controlled portal download routes (ADR-0059, #655). These paths are
+// relative to the API base URL; the frontend prefixes its configured API base
+// before using them as <a href> values. The portalToken in the path is the auth,
+// so a top-level navigation is sufficient and the endpoint 302s.
 function portalDocumentRoute(token: string, documentId: string): string {
-  return `/api/booking/${token}/documents/${documentId}`;
+  return `/booking/${token}/documents/${documentId}`;
 }
 
 function portalSignedContractRoute(token: string): string {
-  return `/api/booking/${token}/signed-contract`;
+  return `/booking/${token}/signed-contract`;
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
@@ -240,8 +239,7 @@ export class PortalService {
       // Access-controlled app route, not a public R2 URL (ADR-0059, #655). The
       // portalToken is in the path, so a plain <a href> navigation carries all the
       // auth needed; the endpoint 302s to storage after re-checking visibility.
-      // The `/api` prefix is deliberate — the browser hits the frontend origin,
-      // whose vercel.json rewrite (and the vite dev proxy) forwards /api/* to the API.
+      // This is API-root-relative; the frontend adds its configured API base URL.
       url: portalDocumentRoute(token, doc.id),
       createdAt: doc.createdAt.toISOString(),
     }));

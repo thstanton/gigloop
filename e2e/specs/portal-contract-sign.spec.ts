@@ -61,7 +61,16 @@ test.describe('portal contract signing', () => {
     await page.waitForURL(new RegExp(`/booking/${fixture.portalToken}$`));
     await expect(page.getByText(/Contract signed/)).toBeVisible();
     // The signed-contract PDF was generated + stored (→ fake storage in test mode).
-    await expect(page.getByRole('link', { name: 'Signed contract' })).toBeVisible();
+    const signedContractLink = page.getByRole('link', { name: 'Signed contract' });
+    await expect(signedContractLink).toBeVisible();
+
+    // Check the download host, not just that the link resolves: the Vite proxy
+    // can make a frontend-relative `/api/...` link appear to work locally.
+    const href = await signedContractLink.getAttribute('href');
+    expect(href).not.toBeNull();
+    const downloadUrl = new URL(href!, page.url());
+    expect(downloadUrl.host).not.toBe(new URL(page.url()).host);
+    expect(downloadUrl.pathname).toMatch(/^\/api\/booking\/[^/]+\/documents\/[^/]+$/);
 
     // DB: the contract is now SIGNED, with a captured signature + timestamp.
     const contract = await prisma.contract.findUnique({ where: { id: fixture.contractId } });
