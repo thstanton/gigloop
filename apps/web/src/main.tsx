@@ -13,6 +13,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import ErrorBoundary, { variantForPathname } from '@/components/ErrorBoundary';
+import { withAppErrorHandling } from './routing';
 import HomePage from './pages/HomePage';
 import SignInPage from './pages/SignInPage';
 import SignUpPage from './pages/SignUpPage';
@@ -52,7 +53,7 @@ if (environmentLabel) {
 
 const queryClient = new QueryClient();
 
-const router = createBrowserRouter([
+const router = createBrowserRouter(withAppErrorHandling([
   {
     path: '/',
     element: <HomePage />,
@@ -115,7 +116,7 @@ const router = createBrowserRouter([
       { path: 'packages', element: <PackagesPage /> },
     ],
   },
-]);
+]));
 
 function usePathname() {
   const [pathname, setPathname] = React.useState(() => window.location.pathname);
