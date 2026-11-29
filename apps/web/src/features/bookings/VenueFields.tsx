@@ -73,6 +73,10 @@ export function VenueFields({ initialVenueId, onChange }: VenueFieldsProps) {
   const [selectedId, setSelectedId] = useState<string | null>(initialVenueId);
   const [venueValue, setVenueValue] = useState<VenuePlaceValue>(EMPTY_VENUE);
   const [showMore, setShowMore] = useState(false);
+  // Sticky once a place is picked (#1095): the venue's name — Google's for a business, the first
+  // address line otherwise — is lifted out of the details so the musician can see and rename it.
+  // It stays lifted even if they then edit the address (which drops the placeId).
+  const [nameLifted, setNameLifted] = useState(false);
   const [parking, setParking] = useState('');
   const [access, setAccess] = useState('');
   const [equipment, setEquipment] = useState('');
@@ -124,13 +128,16 @@ export function VenueFields({ initialVenueId, onChange }: VenueFieldsProps) {
       report({ venue: next });
     };
 
+  // Renaming keeps the picked place's map location — only address edits invalidate it.
+  function handleNameChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const next = { ...venueValue, name: e.target.value };
+    setVenueValue(next);
+    report({ venue: next });
+  }
+
   function handleVenueChange(next: VenuePlaceValue) {
     setVenueValue(next);
-    // A plain-address selection (a private house, a field) fills the address but no business
-    // name, leaving the search box blank. Auto-open details so the captured address is visible
-    // and the musician can name the venue.
-    const hasAddress = !!(next.addressLine1 || next.city || next.postcode);
-    if (hasAddress && !next.name.trim()) setShowMore(true);
+    if (next.placeId) setNameLifted(true);
     report({ venue: next });
   }
 
@@ -139,6 +146,18 @@ export function VenueFields({ initialVenueId, onChange }: VenueFieldsProps) {
     setMode(next);
     report({ mode: next });
   }
+
+  const nameField = (
+    <div className="space-y-1.5">
+      <SubLabel>Venue name</SubLabel>
+      <Input
+        aria-label="Venue name"
+        value={venueValue.name}
+        onChange={handleNameChange}
+        placeholder="e.g. The O2 Arena"
+      />
+    </div>
+  );
 
   const header = (
     <div className="flex items-center gap-1.5">
@@ -189,6 +208,8 @@ export function VenueFields({ initialVenueId, onChange }: VenueFieldsProps) {
           <VenuePlaceSearch value={venueValue} onChange={handleVenueChange} searchOnly />
         </div>
 
+        {nameLifted && nameField}
+
         <button
           type="button"
           onClick={() => setShowMore((o) => !o)}
@@ -203,14 +224,7 @@ export function VenueFields({ initialVenueId, onChange }: VenueFieldsProps) {
 
         {showMore && (
           <div className="space-y-3">
-            <div className="space-y-1.5">
-              <SubLabel>Venue name</SubLabel>
-              <Input
-                value={venueValue.name}
-                onChange={setAddressField('name')}
-                placeholder="e.g. The O2 Arena"
-              />
-            </div>
+            {!nameLifted && nameField}
             <div className="space-y-1.5">
               <SubLabel>Address line 1</SubLabel>
               <Input

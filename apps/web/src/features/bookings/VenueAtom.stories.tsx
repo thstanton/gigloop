@@ -93,6 +93,26 @@ export const CreateAndSave: Story = {
   },
 };
 
+export const ClearedName: Story = {
+  name: 'A new venue with no name disables Save and says why',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('tab', { name: /\+ new/i }));
+    await userEvent.click(await canvas.findByRole('button', { name: /add more venue details/i }));
+
+    await userEvent.type(canvas.getByPlaceholderText('123 High Street'), '12 Church Lane');
+    const name = canvas.getByLabelText('Venue name');
+    await userEvent.type(name, 'Church Lane Barn');
+    const save = canvas.getByRole('button', { name: /^save$/i });
+    await expect(save).toBeEnabled();
+    await expect(canvas.queryByText(/give the venue a name/i)).not.toBeInTheDocument();
+
+    await userEvent.clear(name);
+    await expect(save).toBeDisabled();
+    await expect(canvas.getByText(/give the venue a name/i)).toBeVisible();
+  },
+};
+
 export const SavingState: Story = {
   name: 'Assignment pending disables the Save and relabels to “Saving…”',
   args: { isSaving: true },

@@ -37,6 +37,15 @@ function isVenueDirty(selection: VenueSelection | null, initialVenueId: string |
   return (selection.venueId ?? null) !== (initialVenueId ?? null);
 }
 
+// A new venue the musician has started describing but left unnamed (#1095): Save is blocked, so say
+// why rather than leave a silently greyed-out button. An untouched "+ New" tab stays quiet.
+function isUnnamedNewVenue(selection: VenueSelection | null): boolean {
+  if (selection?.kind !== 'new') return false;
+  const { name, addressLine1, addressLine2, city, postcode, placeId } = selection.venue;
+  const described = !!(addressLine1 || addressLine2 || city || postcode || placeId);
+  return described && !name.trim();
+}
+
 export function VenueAtom({ venue, onSave, isSaving, saved, saveError }: VenueAtomProps) {
   const [mode, setMode] = useState<Mode>(venue ? 'edit' : 'assign');
   const [selection, setSelection] = useState<VenueSelection | null>(null);
@@ -86,6 +95,7 @@ export function VenueAtom({ venue, onSave, isSaving, saved, saveError }: VenueAt
             Cancel
           </Button>
         )}
+        {isUnnamedNewVenue(selection) && <p className="text-sm text-muted">Give the venue a name</p>}
         {saveError && <p className="text-sm text-status-cancelled">{saveError}</p>}
       </div>
     </div>

@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { VenuePlaceSearch, type VenuePlaceValue } from './VenuePlaceSearch';
+import { installPlacesMock, streetAddressComponents, uninstallPlacesMock } from '@/test/places-mock';
 
 // No vi.mock for AddressAutocomplete: the real loadPlaces is used. window.google
-// is set up before each test so loadPlaces takes the fast path (no script tag injected).
+// is set up before each test (installPlacesMock) so loadPlaces takes the fast path (no script tag injected).
 
 const emptyValue: VenuePlaceValue = {
   name: '',
@@ -25,46 +26,20 @@ function Controlled({ initial = emptyValue }: { initial?: VenuePlaceValue }) {
   return <VenuePlaceSearch value={value} onChange={setValue} />;
 }
 
-function makeAddressComponents() {
-  return [
-    { types: ['street_number'], longText: '10', shortText: '10' },
-    { types: ['route'], longText: 'Main Street', shortText: 'Main St' },
-    { types: ['postal_town'], longText: 'London', shortText: 'London' },
-    { types: ['postal_code'], longText: 'EC1A 1BB', shortText: 'EC1A 1BB' },
-    { types: ['country'], longText: 'United Kingdom', shortText: 'GB' },
-    { types: ['administrative_area_level_2'], longText: 'Greater London', shortText: 'Greater London' },
-  ];
-}
-
-function setupGoogleMock(suggestions: object[]) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (window as any).google = {
-    maps: {
-      importLibrary: vi.fn().mockImplementation((library: string) => {
-        if (library === 'places') {
-          return Promise.resolve({
-            AutocompleteSuggestion: {
-              fetchAutocompleteSuggestions: vi.fn().mockResolvedValue({ suggestions }),
-            },
-            // Session token is obtained lazily from importLibrary in VenuePlaceSearch.
-            AutocompleteSessionToken: function MockSessionToken() {},
-          });
-        }
-        return Promise.resolve({});
-      }),
-    },
-  };
-}
-
 beforeEach(() => {
-  setupGoogleMock([]);
+  installPlacesMock();
 });
 
 afterEach(() => {
-  vi.clearAllMocks();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (window as any).google = undefined;
+  uninstallPlacesMock();
 });
+
+async function pick(query: string, label: string) {
+  const input = await screen.findByPlaceholderText(/search for a venue/i);
+  fireEvent.change(input, { target: { value: query } });
+  // Wait for the 300ms debounce + suggestions to render.
+  fireEvent.pointerDown(await screen.findByText(label, {}, { timeout: 2000 }));
+}
 
 describe('VenuePlaceSearch', () => {
   it('renders the search input in empty state', async () => {
@@ -111,76 +86,92 @@ describe('VenuePlaceSearch', () => {
     expect(screen.getByPlaceholderText(/search for a venue/i)).toBeInTheDocument();
   });
 
-  it('populates name and address from an establishment selection', async () => {
-    const place = {
-      displayName: 'The O2 Arena',
-      addressComponents: makeAddressComponents(),
-      location: { lat: () => 51.5, lng: () => 0.003 },
-      id: 'o2-id',
-      // Authoritative types live on the resolved Place (populated by fetchFields),
-      // not the prediction — see selectSuggestion.
-      types: ['establishment', 'point_of_interest'],
-      fetchFields: vi.fn().mockResolvedValue(undefined),
-    };
-    setupGoogleMock([
+  it('names an establishment after its Google display name', async () => {
+    installPlacesMock([
       {
-        placePrediction: {
-          text: { toString: () => 'The O2 Arena, London' },
-          toPlace: () => place,
+        label: 'The O2 Arena, London',
+        place: {
+          displayName: 'The O2 Arena',
+          types: ['establishment', 'point_of_interest'],
+          addressComponents: streetAddressComponents(),
         },
       },
     ]);
-
     render(<Controlled />);
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText(/search for a venue/i)).toBeInTheDocument();
-    });
-
-    const input = screen.getByPlaceholderText(/search for a venue/i);
-    fireEvent.change(input, { target: { value: 'O2' } });
-
-    // Wait for the 300ms debounce + suggestions to render.
-    const btn = await screen.findByText('The O2 Arena, London', {}, { timeout: 2000 });
-    fireEvent.pointerDown(btn);
+    await pick('O2', 'The O2 Arena, London');
 
     await waitFor(() => {
-      expect(screen.getByDisplayValue('The O2 Arena')).toBeVisible();
+      expect(screen.getByPlaceholderText(/search for a venue/i)).toHaveValue('The O2 Arena');
       expect(screen.getByDisplayValue('10 Main Street')).toBeVisible();
     });
   });
 
-  it('leaves name empty when a plain-address (non-establishment) suggestion is selected', async () => {
-    const place = {
-      displayName: '10 Main Street',
-      addressComponents: makeAddressComponents(),
-      location: { lat: () => 51.5, lng: () => -0.1 },
-      id: 'addr-id',
-      types: ['street_address', 'geocode'],
-      fetchFields: vi.fn().mockResolvedValue(undefined),
-    };
-    setupGoogleMock([
+  it('names a plain street address after its first address line, never blank', async () => {
+    installPlacesMock([
       {
-        placePrediction: {
-          text: { toString: () => '10 Main Street, London' },
-          toPlace: () => place,
+        label: '10 Main Street, London',
+        place: {
+          // Differs from the parsed line 1, so the test proves line 1 is what's used.
+          displayName: '10 Main St, London',
+          types: ['street_address', 'geocode'],
+          addressComponents: streetAddressComponents(),
         },
       },
     ]);
-
     render(<Controlled />);
+    await pick('10 Main', '10 Main Street, London');
+
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/search for a venue/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/search for a venue/i)).toHaveValue('10 Main Street');
     });
+    // The address still fills in alongside the name (line 1 now shows in both the name and
+    // Address line 1 boxes, so check the fields only the address carries).
+    expect(screen.getAllByDisplayValue('10 Main Street')).toHaveLength(2);
+    expect(screen.getByDisplayValue('EC1A 1BB')).toBeVisible();
+  });
 
-    const input = screen.getByPlaceholderText(/search for a venue/i);
-    fireEvent.change(input, { target: { value: '10 Main' } });
-
-    const btn = await screen.findByText('10 Main Street, London', {}, { timeout: 2000 });
-    fireEvent.pointerDown(btn);
+  it('names a premise (a house or farm) after its first address line', async () => {
+    installPlacesMock([
+      {
+        label: 'Rose Farm, Little Wittering',
+        place: {
+          displayName: 'Rose Farm House',
+          types: ['premise'],
+          addressComponents: [
+            { types: ['premise'], longText: 'Rose Farm', shortText: 'Rose Farm' },
+            { types: ['postal_town'], longText: 'Chichester', shortText: 'Chichester' },
+            { types: ['postal_code'], longText: 'PO20 1AA', shortText: 'PO20 1AA' },
+          ],
+        },
+      },
+    ]);
+    render(<Controlled />);
+    await pick('Rose', 'Rose Farm, Little Wittering');
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/search for a venue/i)).toHaveValue('');
-      expect(screen.getByDisplayValue('10 Main Street')).toBeVisible();
+      expect(screen.getByPlaceholderText(/search for a venue/i)).toHaveValue('Rose Farm');
+    });
+  });
+
+  it('falls back to the display name when the place has no street line (a town)', async () => {
+    installPlacesMock([
+      {
+        label: 'Bath, UK',
+        place: {
+          displayName: 'Bath',
+          types: ['locality', 'political'],
+          addressComponents: [
+            { types: ['postal_town'], longText: 'Bath', shortText: 'Bath' },
+            { types: ['country'], longText: 'United Kingdom', shortText: 'GB' },
+          ],
+        },
+      },
+    ]);
+    render(<Controlled />);
+    await pick('Ba', 'Bath, UK');
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/search for a venue/i)).toHaveValue('Bath');
     });
   });
 });
