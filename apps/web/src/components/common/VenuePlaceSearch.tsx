@@ -87,6 +87,23 @@ function ManualEntry({
 
 const ESTABLISHMENT_TYPES = new Set(['establishment', 'point_of_interest']);
 
+/**
+ * The name a picked place gives its venue. A venue is a Contact and always needs a name (#1095),
+ * so a pick never leaves it blank: a business or point of interest keeps Google's display name;
+ * anything else (a private house, a farm, a marquee field) is named after its first address line,
+ * falling back to the display name when there is no street line (e.g. a town). The musician can
+ * always rename it afterwards.
+ */
+function venueNameForPlace(
+  place: { types?: string[]; displayName?: string | null },
+  addressLine1: string,
+): string {
+  const displayName = place.displayName ?? '';
+  const isEstablishment = (place.types ?? []).some((t) => ESTABLISHMENT_TYPES.has(t));
+  if (isEstablishment) return displayName;
+  return addressLine1 || displayName;
+}
+
 export function VenuePlaceSearch({ value, onChange, searchOnly = false }: VenuePlaceSearchProps) {
   const onChangeRef = useRef(onChange);
   useEffect(() => { onChangeRef.current = onChange; });
@@ -158,14 +175,9 @@ export function VenuePlaceSearch({ value, onChange, searchOnly = false }: VenueP
       const parsed = parseAddressComponents(place.addressComponents ?? []);
 
       // Read types from the resolved Place (fetched above), not the prediction —
-      // prediction-level types don't reliably carry establishment/point_of_interest
-      // at runtime, which left venue names blank after selection.
-      const placeTypes: string[] = place.types ?? [];
-      const isEstablishment = placeTypes.some((t) => ESTABLISHMENT_TYPES.has(t));
-      const venueName = isEstablishment ? (place.displayName ?? '') : '';
-
+      // prediction-level types don't reliably carry establishment/point_of_interest at runtime.
       onChangeRef.current({
-        name: venueName,
+        name: venueNameForPlace(place, parsed.addressLine1),
         ...parsed,
         latitude: place.location?.lat() ?? null,
         longitude: place.location?.lng() ?? null,
