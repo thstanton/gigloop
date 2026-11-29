@@ -3,6 +3,7 @@ import {
   getInvoiceIdForTemplate,
   formatMissingVariables,
   getAttachmentState,
+  isInvoiceResend,
   isComposableEmailTemplate,
   findPreselectTemplateId,
   computeInvoiceDateDefaults,
@@ -51,6 +52,20 @@ const seriesInvoice = makeInvoice({
   seriesId: 's1',
   status: 'ISSUED',
   invoiceNumber: 'INV-0007',
+});
+
+describe('isInvoiceResend', () => {
+  it('is true for a resolved SENT or PAID invoice', () => {
+    expect(isInvoiceResend(makeInvoice({ status: 'SENT' }))).toBe(true);
+    expect(isInvoiceResend(makeInvoice({ status: 'PAID' }))).toBe(true);
+  });
+
+  it('is false when there is no invoice or the invoice is not yet sent', () => {
+    expect(isInvoiceResend(undefined)).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'DRAFT' }))).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'ISSUED' }))).toBe(false);
+    expect(isInvoiceResend(makeInvoice({ status: 'VOID' }))).toBe(false);
+  });
 });
 
 const seriesTarget: SeriesComposeTarget = {

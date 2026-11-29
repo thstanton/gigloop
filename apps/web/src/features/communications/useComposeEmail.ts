@@ -11,6 +11,7 @@ import { toast } from '@/lib/hooks/use-toast';
 import {
   getInvoiceIdForTemplate,
   getAttachmentState,
+  isInvoiceResend,
   isComposableEmailTemplate,
   findPreselectTemplateId,
   computeInvoiceDateDefaults,
@@ -57,6 +58,7 @@ export interface ComposeEmailViewModel {
   selectedTemplateId: string;
   setSelectedTemplateId: (id: string) => void;
   attachmentState: AttachmentState;
+  isResend: boolean;
   showDateFields: boolean;
   formIssueDate: string;
   setFormIssueDate: (value: string) => void;
@@ -159,6 +161,7 @@ export function useComposeEmail({
       ? series.invoice
       : invoices.find((i) => i.id === invoiceId);
   const attachmentState = getAttachmentState(selectedType, invoices, series);
+  const isResend = isInvoiceResend(invoiceForSend);
   // Route to invoice send endpoint for any non-void invoice template (ISSUED or DRAFT).
   const isInvoiceEmail = !!invoiceId;
   // Date fields are only needed for DRAFT invoices — ISSUED already have dates from issue time.
@@ -278,6 +281,7 @@ export function useComposeEmail({
     selectedTemplateId,
     setSelectedTemplateId,
     attachmentState,
+    isResend,
     showDateFields,
     formIssueDate,
     setFormIssueDate,

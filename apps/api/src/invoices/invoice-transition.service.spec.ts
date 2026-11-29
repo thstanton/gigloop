@@ -319,6 +319,28 @@ describe('InvoiceTransitionService', () => {
       expect(mockRepo.markSentById).toHaveBeenCalledWith('i1');
     });
 
+    it.each([
+      ['SENT', bookingSent],
+      ['PAID', { ...bookingPaid, paidAt: new Date('2026-08-01T00:00:00.000Z') }],
+    ] as const)('resends the stored PDF for a %s invoice without changing invoice state', async (_status, invoice) => {
+      const originalStatus = invoice.status;
+      const originalPaidAt = 'paidAt' in invoice ? invoice.paidAt : undefined;
+
+      await service.send('u1', invoice, sendDto);
+
+      expect(mockDocuments.getStoredInvoicePdfBuffer).toHaveBeenCalledWith('u1', invoice.id);
+      expect(mockDocuments.generateAndStoreInvoicePdf).not.toHaveBeenCalled();
+      expect(mockDocuments.findByInvoice).not.toHaveBeenCalled();
+      expect(mockComms.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+        attachments: [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdfBuffer }],
+        documentId: 'doc-stored',
+      }));
+      expect(mockRepo.markSentById).not.toHaveBeenCalled();
+      expect(mockReeval.onBookingChanged).not.toHaveBeenCalled();
+      expect(invoice.status).toBe(originalStatus);
+      if ('paidAt' in invoice) expect(invoice.paidAt).toBe(originalPaidAt);
+    });
+
     it('does not mark SENT when the email fails', async () => {
       mockComms.sendEmail.mockRejectedValue(new Error('email error'));
       await expect(service.send('u1', bookingIssued, sendDto)).rejects.toThrow('email error');
@@ -331,6 +353,14 @@ describe('InvoiceTransitionService', () => {
   describe('markSent', () => {
     it('throws BadRequestException when invoice is not ISSUED', async () => {
       await expect(service.markSent(bookingDraft, {})).rejects.toThrow(BadRequestException);
+    });
+
+    it.each([
+      ['SENT', bookingSent],
+      ['PAID', bookingPaid],
+    ] as const)('does not allow markSent on a %s invoice', async (_status, invoice) => {
+      await expect(service.markSent(invoice, {})).rejects.toThrow(BadRequestException);
+      expect(mockRepo.markSentById).not.toHaveBeenCalled();
     });
 
     it('marks SENT for an ISSUED booking invoice', async () => {

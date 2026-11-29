@@ -101,6 +101,11 @@ export function getInvoiceIdForTemplate(
   return undefined;
 }
 
+/** True when this compose email will resend an already-sent invoice. */
+export function isInvoiceResend(invoice: Invoice | undefined): boolean {
+  return invoice?.status === 'SENT' || invoice?.status === 'PAID';
+}
+
 function resolveAttachmentFilename(invoice: Invoice | undefined): string {
   if (invoice?.invoiceNumber) return `Invoice ${invoice.invoiceNumber}.pdf`;
   if (invoice?.seriesId) return 'Series invoice PDF';

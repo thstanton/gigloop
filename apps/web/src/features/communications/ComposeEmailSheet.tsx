@@ -256,6 +256,8 @@ function ComposeHints({
 function ComposeEmailSheetBody(props: Props) {
   const { bookingId, booking, onOpenChange, onCreateContract, creatingContract, createDepositInvoiceHref } = props;
   const vm = useComposeEmail(props);
+  const sendLabel = vm.isResend ? 'Resend' : 'Send';
+  const sendingLabel = vm.isResend ? 'Resending…' : 'Sending…';
 
   return (
     <>
@@ -272,6 +274,11 @@ function ComposeEmailSheetBody(props: Props) {
           musicFormPublished={booking.portalVisibility.musicForm?.visible ?? false}
         />
         <AttachmentIndicator state={vm.attachmentState} />
+        {vm.isResend && (
+          <p className="text-sm text-muted">
+            This invoice was already sent — sending again will resend it.
+          </p>
+        )}
         {vm.showDateFields && (
           <InvoiceDateFields
             issueDate={vm.formIssueDate}
@@ -300,7 +307,7 @@ function ComposeEmailSheetBody(props: Props) {
           Cancel
         </Button>
         <Button onClick={vm.send} disabled={!vm.canSend}>
-          {vm.sending ? 'Sending…' : 'Send'}
+          {vm.sending ? sendingLabel : sendLabel}
         </Button>
       </div>
     </>

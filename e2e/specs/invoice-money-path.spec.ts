@@ -36,7 +36,7 @@ test.describe('invoice money path', () => {
       .toBe(status);
   }
 
-  test('issue → send → mark paid', async ({ page }) => {
+  test('issue → send → resend → mark paid', async ({ page }) => {
     await page.goto(`/admin/bookings/${fixture.bookingId}`);
 
     // Both the mobile and desktop layouts are rendered into the DOM (the desktop
@@ -72,6 +72,27 @@ test.describe('invoice money path', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(statusPill('Sent')).toBeVisible();
     await expectInvoiceStatus(InvoiceStatus.SENT);
+
+    // Re-open the composer without a preselected template, then choose the invoice template
+    // manually. The resolved SENT invoice must still be identified as a resend.
+    const communicationCountBeforeResend = await prisma.communication.count({
+      where: { bookingId: fixture.bookingId, documentId: { not: null } },
+    });
+    await page.goto(`/admin/bookings/${fixture.bookingId}?sheet=compose`);
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Balance invoice email' }).click();
+    await expect(page.getByText('This invoice was already sent — sending again will resend it.')).toBeVisible();
+    await page.getByRole('button', { name: 'Resend', exact: true }).click();
+    await expectInvoiceStatus(InvoiceStatus.SENT);
+    await expect
+      .poll(() =>
+        prisma.communication.count({
+          where: { bookingId: fixture.bookingId, documentId: { not: null } },
+        }),
+      )
+      .toBe(communicationCountBeforeResend + 1);
+    await page.goto(`/admin/bookings/${fixture.bookingId}`);
+    await page.getByTestId('booking-detail-mobile').getByRole('tab', { name: 'Info' }).click();
 
     // --- Mark the sent invoice paid ---
     // Mark-paid now opens a dialog capturing when the payment was received (prefilled to today)

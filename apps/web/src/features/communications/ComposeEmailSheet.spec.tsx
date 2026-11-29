@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -103,6 +103,15 @@ const mockTemplate: Template = {
   content: {},
 };
 
+const mockDepositTemplate: Template = {
+  id: 'tpl-deposit',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  name: 'Deposit invoice email',
+  builtInType: 'deposit_invoice_cover',
+  content: {},
+};
+
 const mockRenderResult = {
   subject: 'Booking Confirmation - Summer Wedding',
   body: '<p>Dear Sarah,</p>',
@@ -128,6 +137,44 @@ function Wrapper() {
         open={open}
         onOpenChange={setOpen}
         initialTemplateType="confirmation"
+        onCreateContract={() => {}}
+        creatingContract={false}
+        createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
+      />
+    </QueryClientProvider>
+  );
+}
+
+function ResendWrapper({ status }: { status: 'SENT' | 'PAID' }) {
+  const [open, setOpen] = useState(true);
+  const invoice = {
+    id: 'dep-1',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    status,
+    isDeposit: true,
+    invoiceNumber: 'INV-2026-001',
+    issueDate: '2026-01-01',
+    dueDate: null,
+    paidAt: status === 'PAID' ? '2026-01-02T00:00:00Z' : null,
+    paymentReference: null,
+    bookingId: 'b1',
+    seriesId: null,
+    billToContactId: 'c1',
+    billToContact: mockContact,
+    lineItems: [],
+  } as unknown as Invoice;
+
+  return (
+    <QueryClientProvider client={makeClient()}>
+      <ComposeEmailSheet
+        bookingId="b1"
+        booking={mockBooking}
+        invoices={[invoice]}
+        checklist={[]}
+        defaultPaymentTermsDays={undefined}
+        open={open}
+        onOpenChange={setOpen}
         onCreateContract={() => {}}
         creatingContract={false}
         createDepositInvoiceHref="/admin/bookings/b1?sheet=invoice&isDeposit=true"
@@ -174,6 +221,58 @@ describe('ComposeEmailSheet — mutation error recovery', () => {
 
     await waitFor(() => {
       expect(screen.queryByText(/failed to send email/i)).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('ComposeEmailSheet — manually selected invoice resend', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { apiGet, apiPostVoid } = await import('@/lib/api');
+    vi.mocked(apiGet).mockImplementation((path: string) => {
+      if (path === '/templates') return Promise.resolve([mockTemplate, mockDepositTemplate]);
+      if (path.includes('/render')) return Promise.resolve(mockRenderResult);
+      return Promise.resolve([]);
+    });
+    vi.mocked(apiPostVoid).mockResolvedValue(undefined);
+  });
+
+  it.each(['SENT', 'PAID'] as const)(
+    'shows the resend note and action for a manually selected %s invoice',
+    async (status) => {
+      const user = userEvent.setup();
+      render(<ResendWrapper status={status} />);
+
+      await user.click(await screen.findByRole('combobox'));
+      await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+
+      expect(await screen.findByText('This invoice was already sent — sending again will resend it.')).toBeInTheDocument();
+      const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+      await waitFor(() => expect(resendButton).toBeEnabled());
+    },
+  );
+
+  it('uses the Resending label while the resend request is pending', async () => {
+    const user = userEvent.setup();
+    const { apiPostVoid } = await import('@/lib/api');
+    let completeSend: (() => void) | undefined;
+    vi.mocked(apiPostVoid).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          completeSend = resolve;
+        }),
+    );
+    render(<ResendWrapper status="SENT" />);
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Deposit invoice email' }));
+    const resendButton = await screen.findByRole('button', { name: /^resend$/i });
+    await waitFor(() => expect(resendButton).toBeEnabled());
+    await user.click(resendButton);
+
+    expect(await screen.findByRole('button', { name: 'Resending…' })).toBeDisabled();
+    await act(async () => {
+      completeSend?.();
     });
   });
 });
