@@ -403,10 +403,15 @@ export const BAND_MEMBER_STATUS_LABELS = column(BAND_MEMBER_STATUSES, 'label');
 
 export const BAND_MEMBER_ANSWER_GROUP = column(BAND_MEMBER_STATUSES, 'answerGroup');
 
-// Order the Band card's groups appear in, each occurring once, first-seen in table order.
-export const BAND_MEMBER_ANSWER_GROUP_ORDER: BandMemberAnswerGroup[] = [
+// The Players card puts the most settled group first. Reverse the status table's first-seen group
+// order (Added → Invited → Confirmed), deduplicating the shared "Still to sort" group.
+export const BAND_MEMBER_ANSWER_GROUP_ORDER = [
   ...new Set(BAND_MEMBER_STATUSES.map((row) => row.answerGroup)),
-];
+].reverse();
+
+export type _BandMemberAnswerGroupCoverage = AssertNever<
+  Exclude<BandMemberAnswerGroup, (typeof BAND_MEMBER_ANSWER_GROUP_ORDER)[number]>
+>;
 
 export interface BandMemberStatusTokens {
   tint: string;
@@ -797,3 +802,18 @@ export const MUSICIAN_FIGURE_DARK_CLASSES = Object.fromEntries(
 // fold. A starting point, tuned by eye in the story (the grill left it deliberately
 // unspecified); the floor is set by the hatching, which muddies at icon size.
 export const MUSICIAN_TAILPIECE_PX = 96;
+
+// ─── Lineup size names (ADR-0084 §2, #1056) ─────────────────────────────────
+// An unnamed lineup reads as its size wherever a lineup name is shown — never "Band", which names
+// only the Band sheet and the band portal. One row per size the musician has a word for; anything
+// larger falls through to "{n}-piece" (`lineupSizeName` in features/bookings/bandParts.ts).
+export interface LineupSizeNameRow {
+  parts: number;
+  name: string;
+}
+
+export const LINEUP_SIZE_NAMES = [
+  { parts: 1, name: 'Solo' },
+  { parts: 2, name: 'Duo' },
+  { parts: 3, name: 'Trio' },
+] as const satisfies readonly LineupSizeNameRow[];

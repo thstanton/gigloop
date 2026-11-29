@@ -54,6 +54,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch PR base for incremental band vocabulary guard
+        if: needs.detect-changes.outputs.web == 'true'
+        run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.1.3'
@@ -82,6 +85,9 @@ jobs:
       - name: Token contrast guard (ADR-0085, #1078)
         if: needs.detect-changes.outputs.web == 'true'
         run: node scripts/check-token-contrast.mjs
+      - name: Band vocabulary guard (ADR-0030, #1062)
+        if: needs.detect-changes.outputs.web == 'true'
+        run: node scripts/check-band-vocabulary.mjs "${{ github.event.pull_request.base.sha }}"
 
   test:
     name: Test
@@ -139,6 +145,9 @@ jobs:
       - name: Token contrast guard unit tests (ADR-0085, #1078)
         if: needs.detect-changes.outputs.web == 'true'
         run: node --test scripts/check-token-contrast.test.mjs
+      - name: Band vocabulary guard unit tests (#1062)
+        if: needs.detect-changes.outputs.web == 'true'
+        run: node --test scripts/check-band-vocabulary.test.mjs
 
   build:
     name: Build

@@ -41,9 +41,8 @@ interface AddLineupDialogProps {
 }
 
 /**
- * Unlike journey ④, applying a lineup genuinely destroys: a band left playing nothing is swept, and
- * its parts, its people's seats and their confirmations go with it. So it says so first, naming who
- * is affected — the same shape LineupSegmentsDialog uses for the far safer operation.
+ * Applying a template can remove a band left playing nothing, along with its parts and their
+ * assignments. The dialog names who is affected before allowing that destructive operation.
  */
 function DisplacementWarning({
   displaced,
@@ -56,7 +55,7 @@ function DisplacementWarning({
   members: BookingBandMember[];
   packages: BookingPackageSummary[];
 }) {
-  const names = displaced.map(lineupName);
+  const names = displaced.map((l) => lineupName(l, chairs));
   const losing = members.filter((m) =>
     displaced.some((l) => partsOf(l.id, chairs).some((c) => c.memberId === m.id)),
   );

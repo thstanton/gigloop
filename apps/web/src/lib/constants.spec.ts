@@ -1,12 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOOKING_STATUS_LABELS,
+  BAND_MEMBER_ANSWER_GROUP,
+  BAND_MEMBER_ANSWER_GROUP_ORDER,
+  BAND_MEMBER_STATUS_ORDER,
   CREATABLE_BOOKING_STATUSES,
   FORWARD_STATUSES,
   INVOICE_OVERDUE_TOKENS,
   INVOICE_STATUS_LABELS,
   INVOICE_STATUS_ORDER,
   INVOICE_STATUS_TOKENS,
+  LINEUP_SIZE_NAMES,
   LOGISTICS_ANCHOR_FIELDS,
   LOGISTICS_BAND_ONLY_KEYS,
   LOGISTICS_DETAIL_FIELDS,
@@ -244,6 +248,16 @@ describe('logistics fields table', () => {
     expect(LOGISTICS_TIME_KEYS).toHaveLength(3);
   });
 
+  it('names each lineup size from 1 upward, once, in order, and never "Band" (#1056, ADR-0084)', () => {
+    // "{n}-piece" starts where the table ends, so the rows must be consecutive from 1.
+    expect(LINEUP_SIZE_NAMES.map((row) => row.parts)).toEqual(LINEUP_SIZE_NAMES.map((_, i) => i + 1));
+    expect(new Set(LINEUP_SIZE_NAMES.map((row) => row.name)).size).toBe(LINEUP_SIZE_NAMES.length);
+    for (const row of LINEUP_SIZE_NAMES) {
+      expect(row.name.length).toBeGreaterThan(0);
+      expect(row.name).not.toBe('Band');
+    }
+  });
+
   it('pairs every profileField to a distinct, real dep-profile Contact field (ADR-0072 §4)', () => {
     const pairedKeys = Object.keys(LOGISTICS_PROFILE_FIELD_PAIRING);
     const pairedValues = Object.values(LOGISTICS_PROFILE_FIELD_PAIRING);
@@ -299,5 +313,18 @@ describe('musician figures table', () => {
     for (const cls of Object.values(MUSICIAN_DARK_CLASSES)) {
       expect(cls === '' || /^dark:[a-z-]+$/.test(cls)).toBe(true);
     }
+  });
+});
+
+describe('band member answer groups', () => {
+  it('covers each answer group once in reverse first-seen status-table order', () => {
+    const groupsInStatusOrder = [
+      ...new Set(BAND_MEMBER_STATUS_ORDER.map((status) => BAND_MEMBER_ANSWER_GROUP[status])),
+    ];
+    const expectedOrder = [...groupsInStatusOrder].reverse();
+
+    expect(new Set(BAND_MEMBER_ANSWER_GROUP_ORDER).size).toBe(BAND_MEMBER_ANSWER_GROUP_ORDER.length);
+    expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toEqual(expectedOrder);
+    expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toHaveLength(groupsInStatusOrder.length);
   });
 });

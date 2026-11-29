@@ -1,17 +1,20 @@
-import { useState } from 'react';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { BandInviteComposeSheet } from './BandInviteComposeSheet';
-import { BandCommsComposeSheet } from './BandCommsComposeSheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { BandAtom } from './BandAtom';
 import { useBandMutations } from './useBandMutations';
 import { useLineupTemplates } from '@/lib/hooks/useLineupTemplates';
 import { useRoleVocabulary } from '@/lib/hooks/useRoleVocabulary';
-import type { BookingBandChair, BookingBandMember, BookingLineup, BookingPackageSummary, Contact } from '@/types/api';
-import type { BandCommunicationKind } from './bandCommunicationMeta';
+import type {
+  BookingBandChair,
+  BookingBandMember,
+  BookingLineup,
+  BookingPackageSummary,
+  Contact,
+  PerformanceSet,
+} from '@/types/api';
 
-// Band members v1 (#879, ADR-0072 §6 / #885), rebuilt for #987 on #983's resolved design. Opened
-// from the booking via ?sheet=band — the "change something" surface. Three cards: the bands on this
-// gig, the people playing, and the parts still to fill.
+// Band members v1 (#879, ADR-0072 §6 / #885), rebuilt by #1059 on ADR-0084 §2. Opened from the
+// booking via ?sheet=band — the "change something" surface: who fills which part of the day, one
+// block per package.
 
 interface Props {
   bookingId: string;
@@ -19,95 +22,66 @@ interface Props {
   chairs: BookingBandChair[];
   members: BookingBandMember[];
   packages: BookingPackageSummary[];
+  sets: PerformanceSet[];
   venue: Contact | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function BandSheet({ bookingId, lineups, chairs, members = [], packages, venue, open, onOpenChange }: Props) {
-  const [invitingMemberId, setInvitingMemberId] = useState<string | null>(null);
-  const [composingCommunication, setComposingCommunication] = useState<{ memberId: string; kind: BandCommunicationKind } | null>(null);
+export function BandSheet({ bookingId, lineups, chairs, members = [], packages, sets, venue, open, onOpenChange }: Props) {
   const { data: lineupTemplates = [], isLoading: lineupTemplatesLoading } = useLineupTemplates(open);
   const instrumentVocabulary = useRoleVocabulary(open);
 
   const {
     applyLineup,
-    setLineupSegments,
+    setPackageLineup,
+    updateChair,
+    orderParts,
     removeLineup,
     addChair,
     removeChair,
     assignChair,
-    updateMemberStatus,
-    saveMemberFee,
   } = useBandMutations(bookingId);
-
-  const inviteMember = members.find((member) => member.id === invitingMemberId) ?? null;
-  const communicationMember = members.find((member) => member.id === composingCommunication?.memberId) ?? null;
 
   return (
     <>
-      <Sheet
-        open={open}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setInvitingMemberId(null);
-          onOpenChange(nextOpen);
-        }}
-      >
+      <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="right" className="flex w-full flex-col overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>Band</SheetTitle>
+            <SheetDescription>Who plays each part of the day</SheetDescription>
           </SheetHeader>
 
           <div className="mt-4">
             <BandAtom
-              bookingId={bookingId}
               lineups={lineups}
               chairs={chairs}
               members={members}
               packages={packages}
+              sets={sets}
               venue={venue}
               instrumentVocabulary={instrumentVocabulary}
               lineupTemplates={lineupTemplates}
               lineupTemplatesLoading={lineupTemplatesLoading}
+              onSetPackageLineup={(packageId, choice) => setPackageLineup.mutateAsync({ packageId, choice })}
+              isSettingPackageLineup={setPackageLineup.isPending}
               onApplyLineup={(lineupTemplateId, packageIds) => applyLineup.mutate({ lineupTemplateId, packageIds })}
               isApplyingLineup={applyLineup.isPending}
-              onSetLineupSegments={(lineupId, packageIds) => setLineupSegments.mutate({ lineupId, packageIds })}
-              isSettingLineupSegments={setLineupSegments.isPending}
+              onRenamePart={(chairId, role) => updateChair.mutateAsync({ chairId, updates: { role } })}
+              renamingChairId={updateChair.isPending ? (updateChair.variables?.chairId ?? null) : null}
+              onOrderParts={(lineupId, orderedPartIds) => orderParts.mutateAsync({ lineupId, orderedPartIds })}
+              orderingLineupId={orderParts.isPending ? (orderParts.variables?.lineupId ?? null) : null}
               onRemoveLineup={(lineupId) => removeLineup.mutate(lineupId)}
               removingLineupId={removeLineup.isPending ? (removeLineup.variables ?? null) : null}
               onAddChair={(role, lineupId) => addChair.mutate({ role, lineupId })}
               isAddingChair={addChair.isPending}
               onRemoveChair={(chairId) => removeChair.mutate(chairId)}
-              removingChairId={removeChair.isPending ? (removeChair.variables ?? null) : null}
               onAssignChair={(chairId, contactId) => assignChair.mutate({ chairId, contactId })}
               assigningChairId={assignChair.isPending ? (assignChair.variables?.chairId ?? null) : null}
-              onChangeMemberStatus={(memberId, status) => updateMemberStatus.mutate({ memberId, status })}
-              changingStatusMemberId={updateMemberStatus.isPending ? (updateMemberStatus.variables?.memberId ?? null) : null}
-              onInviteMember={setInvitingMemberId}
-              onComposeCommunication={(memberId, kind) => setComposingCommunication({ memberId, kind })}
-              onSaveMemberFee={(memberId, sessionFee) => saveMemberFee.mutate({ memberId, sessionFee })}
-              savingFeeMemberId={saveMemberFee.isPending ? (saveMemberFee.variables?.memberId ?? null) : null}
             />
           </div>
         </SheetContent>
       </Sheet>
-      {inviteMember && (
-        <BandInviteComposeSheet
-          bookingId={bookingId}
-          member={inviteMember}
-          open={open}
-          onOpenChange={(nextOpen) => { if (!nextOpen) setInvitingMemberId(null); }}
-        />
-      )}
-      {communicationMember && composingCommunication && (
-        <BandCommsComposeSheet
-          bookingId={bookingId}
-          member={communicationMember}
-          kind={composingCommunication.kind}
-          open={open}
-          onOpenChange={(nextOpen) => { if (!nextOpen) setComposingCommunication(null); }}
-        />
-      )}
     </>
   );
 }

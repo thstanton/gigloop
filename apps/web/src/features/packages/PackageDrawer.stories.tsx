@@ -29,18 +29,19 @@ export const CreateSeededFromEventType: Story = {
   args: { mode: { type: 'create' }, initialValues: { category: 'CORPORATE' } },
   play: async ({ args }) => {
     const body = within(document.body);
+    const drawer = within(await body.findByRole('dialog'));
 
-    await expect(await body.findByText('New package')).toBeVisible();
+    await expect(drawer.getByText('New package')).toBeVisible();
     // Seeded from the booking's event type (#755) — a default, not a constraint: it is a plain
     // <select> the musician can change, including back to Uncategorised.
-    await expect(body.getByRole('combobox')).toHaveValue('CORPORATE');
+    await expect(drawer.getAllByRole('combobox')[0]).toHaveValue('CORPORATE');
 
     // Save is gated on a label, so a minimum viable template is one field.
-    const label = body.getByPlaceholderText('Package name');
-    await expect(body.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    const label = drawer.getByPlaceholderText('Package name');
+    await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     await userEvent.type(label, 'Corporate Evening');
 
-    await userEvent.click(body.getByRole('button', { name: 'Save changes' }));
+    await userEvent.click(drawer.getByRole('button', { name: 'Save changes' }));
 
     // The crown jewel: onCreated receives what the SERVER returned (id and all), not the local
     // form values — that id is what the New Booking form selects on.

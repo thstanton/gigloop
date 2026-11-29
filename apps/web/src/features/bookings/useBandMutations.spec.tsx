@@ -107,6 +107,87 @@ describe('useBandMutations — optimistic updates', () => {
     );
   });
 
+  it('setPackageLineup PATCHes the one-package operation with an existing booking Lineup', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'booking-lineup', id: 'lu-trio' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'booking-lineup',
+        lineupId: 'lu-trio',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends a template selection without copying its id as a booking Lineup id', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'template', id: 'lt-five' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'template',
+        lineupTemplateId: 'lt-five',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends the blank lineup choice without ids', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'new-lineup' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'new-lineup',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends the decide-later choice without ids', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'decide-later' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'decide-later',
+      }),
+    );
+  });
+
+  it('setPackageLineup surfaces a failed switch', async () => {
+    vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'decide-later' },
+    });
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to switch this package lineup. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
+    );
+  });
+
   it('assignChair toasts on failure', async () => {
     vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
     const { result } = setup();
@@ -118,6 +199,52 @@ describe('useBandMutations — optimistic updates', () => {
         expect.objectContaining({ title: 'Failed to assign chair. Please try again.', variant: 'destructive' }),
       ),
     );
+  });
+
+  it('updateChair PATCHes the existing chair endpoint to rename a part', async () => {
+    vi.mocked(apiPatch).mockResolvedValue({});
+    const { result } = setup();
+
+    result.current.updateChair.mutate({ chairId: 'ch-a', updates: { role: 'Saxophone' } });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/chairs/ch-a', { role: 'Saxophone' }),
+    );
+  });
+
+  it('orderParts saves the ordered positions through the existing chair endpoint', async () => {
+    vi.mocked(apiPatch).mockResolvedValue({});
+    const { result } = setup();
+
+    result.current.orderParts.mutate({
+      lineupId: 'lu1',
+      orderedPartIds: ['ch-b', 'ch-a'],
+    });
+
+    await waitFor(() => {
+      expect(apiPatch).toHaveBeenNthCalledWith(1, '/bookings/b1/chairs/ch-b', { order: 1 });
+      expect(apiPatch).toHaveBeenNthCalledWith(2, '/bookings/b1/chairs/ch-a', { order: 2 });
+    });
+  });
+
+  it('orderParts reports a failed position update and still waits for all updates to settle', async () => {
+    vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
+    const { result } = setup();
+
+    result.current.orderParts.mutate({
+      lineupId: 'lu1',
+      orderedPartIds: ['ch-b', 'ch-a'],
+    });
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to save part order. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
+    );
+    expect(apiPatch).toHaveBeenCalledTimes(2);
   });
 
   it('updateMemberStatus PATCHes the member endpoint with the new status', async () => {
@@ -139,6 +266,34 @@ describe('useBandMutations — optimistic updates', () => {
 
     await waitFor(() =>
       expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/band-members/m-a', { sessionFee: 200 }),
+    );
+  });
+
+  it('removeMember uses the atomic band-member DELETE rather than per-part assignments', async () => {
+    vi.mocked(apiDelete).mockResolvedValue(undefined);
+    const { result } = setupWithMember();
+
+    result.current.removeMember.mutate('m-a');
+
+    await waitFor(() =>
+      expect(apiDelete).toHaveBeenCalledWith('/bookings/b1/band-members/m-a'),
+    );
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
+  it('removeMember surfaces a failed atomic removal', async () => {
+    vi.mocked(apiDelete).mockRejectedValue(new Error('boom'));
+    const { result } = setupWithMember();
+
+    result.current.removeMember.mutate('m-a');
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to take player off this gig. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
     );
   });
 

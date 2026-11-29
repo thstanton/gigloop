@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within, screen } from 'storybook/test';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import BookingBuilderPage from './BookingBuilderPage';
+import { isEnabled } from '@/lib/featureFlags';
 import { makeBuilderHandlers } from '../../../../.storybook/msw-handlers';
 
 // PRD #511 Module C — BookingBuilderPage stories (page-tier: smoke + exit-backstop interaction).
@@ -53,10 +54,13 @@ export const AllSections: Story = {
     await expect(canvas.getAllByRole('heading', { name: 'Details' })[0]).toBeVisible();
     await expect(canvas.getAllByRole('heading', { name: 'Music' })[0]).toBeVisible();
     await expect(canvas.getAllByRole('heading', { name: 'Notes' })[0]).toBeVisible();
-    // #991: the ninth spine section, Band, is deliberately absent — VITE_FEATURE_BAND_MEMBERS
-    // is unset in Storybook (same limitation #990 hit), so this asserts the flagged-off state
-    // stays exactly the eight sections above rather than silently gaining a ninth heading.
-    await expect(canvas.queryByRole('heading', { name: 'Band' })).not.toBeInTheDocument();
+    // The flag-off acceptance condition is asserted in CI/default-off runs. A developer's local
+    // .env.local may enable the feature while the story suite runs.
+    if (isEnabled('VITE_FEATURE_BAND_MEMBERS')) {
+      await expect(canvas.getByRole('heading', { name: 'Band' })).toBeVisible();
+    } else {
+      await expect(canvas.queryByRole('heading', { name: 'Band' })).not.toBeInTheDocument();
+    }
     // Completeness rail is present on desktop.
     await expect(canvas.getByText('Sections')).toBeVisible();
     // Done button is accessible.

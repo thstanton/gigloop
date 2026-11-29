@@ -1,212 +1,161 @@
 import { useState } from 'react';
-import { Users } from 'lucide-react';
-import { EmptyState } from '@/components/common/EmptyState';
-import { GhostButton } from '@/components/common/GhostButton';
 import { AddLineupDialog } from './AddLineupDialog';
-import { LineupSegmentsDialog } from './LineupSegmentsDialog';
-import { LineupsCard } from './LineupsCard';
-import { AddPartFooter, PartsToFillCard } from './PartsToFillCard';
-import { PlayersCard } from './PlayersCard';
-import type { BandCommunicationKind } from './bandCommunicationMeta';
+import { BandBlock } from './BandBlock';
+import { PackageLineupPicker } from './PackageLineupPicker';
+import { bandBlocks, type BandBlock as BandBlockData } from './bandParts';
+import { affectedPlayersForPackageChoice, lineupPickerOptions } from './lineupPickerData';
 import type {
   BookingBandChair,
   BookingBandMember,
-  BookingBandMemberStatus,
   BookingLineup,
   BookingPackageSummary,
   Contact,
   LineupTemplate,
+  PerformanceSet,
 } from '@/types/api';
+import type { PackageLineupChoice } from './lineupPickerData';
 
-// Band members v1 (#879, ADR-0072 §2/§3/§5, #885), re-pointed by ADR-0081 and rebuilt for #987 on
-// #983's resolved design. Presentational: no fetch, no mutation — the host (BandSheet) wires every
-// action via a callback.
+// The Band atom, rebuilt by #1059 on ADR-0084 §2: **structure only** — who fills which part of the
+// day. One block per package in itinerary order (BandBlock), each with its lineup and parts. The
+// Lineups, Players and Parts to fill cards are gone: the people list is the Info tab's Players card,
+// and no invitation, answer, fee, send or portal control belongs here.
 //
-// **Three cards, one shape per object** (#983): a band is a named row (Lineups), a part is a rail
-// row (under a player, and in Parts to fill — identical markup in both), a player is a full-width
-// heading (Players). No shape is reused for another object; the rounded badge that previously meant
-// both "a chair" and "You" is gone.
-//
-// The `Whole day` sentinel is gone from the code, not merely hidden (#987 AC 2). A band linked to
-// every segment plays the whole day and one on a package-less booking links to none — the same
-// rule, expressed as an empty `packageIds`, with the booking saying which reading applies
-// (`playsLine` in bandParts.ts).
+// Presentational: no fetch, no mutation — the host (BandSheet, BandSection) wires every action via
+// a callback. Package blocks choose one booking-owned Lineup, apply a template or decide later;
+// package-less bookings retain the whole-gig template flow.
 
 interface BandAtomProps {
-  bookingId: string;
   lineups: BookingLineup[];
   chairs: BookingBandChair[];
   members: BookingBandMember[];
   packages: BookingPackageSummary[];
+  /** Only each package's first start time is read — shown beside the block's title. */
+  sets: Pick<PerformanceSet, 'packageId' | 'startTime'>[];
   /** For part-fill proximity ranking (#886, ADR-0072 §4) — missing coordinates degrade silently. */
   venue: Contact | null;
   /** Type-ahead suggestions for the "Add a part" role field — existing roles + declared instruments. */
   instrumentVocabulary: string[];
   lineupTemplates: LineupTemplate[];
   lineupTemplatesLoading: boolean;
+  onSetPackageLineup: (packageId: string, choice: PackageLineupChoice) => Promise<unknown>;
+  isSettingPackageLineup: boolean;
   onApplyLineup: (lineupTemplateId: string, packageIds: string[]) => void;
   isApplyingLineup: boolean;
-  onSetLineupSegments: (lineupId: string, packageIds: string[]) => void;
-  isSettingLineupSegments: boolean;
+  onRenamePart: (chairId: string, role: string) => Promise<unknown>;
+  renamingChairId: string | null;
+  onOrderParts: (lineupId: string, orderedPartIds: string[]) => Promise<unknown>;
+  orderingLineupId: string | null;
   onRemoveLineup: (lineupId: string) => void;
   removingLineupId: string | null;
   onAddChair: (role: string, lineupId: string | null) => void;
   isAddingChair: boolean;
   onRemoveChair: (chairId: string) => void;
-  removingChairId: string | null;
   onAssignChair: (chairId: string, contactId: string | null) => void;
   assigningChairId: string | null;
-  onChangeMemberStatus: (memberId: string, status: BookingBandMemberStatus) => void;
-  changingStatusMemberId: string | null;
-  onInviteMember: (memberId: string) => void;
-  onComposeCommunication: (memberId: string, kind: BandCommunicationKind) => void;
-  onSaveMemberFee: (memberId: string, sessionFee: number | null) => void;
-  savingFeeMemberId: string | null;
 }
 
 export function BandAtom({
-  bookingId,
   lineups,
   chairs,
   members,
   packages,
+  sets,
   venue,
   instrumentVocabulary,
   lineupTemplates,
   lineupTemplatesLoading,
+  onSetPackageLineup,
+  isSettingPackageLineup,
   onApplyLineup,
   isApplyingLineup,
-  onSetLineupSegments,
-  isSettingLineupSegments,
+  onRenamePart,
+  renamingChairId,
+  onOrderParts,
+  orderingLineupId,
   onRemoveLineup,
   removingLineupId,
   onAddChair,
   isAddingChair,
   onRemoveChair,
-  removingChairId,
   onAssignChair,
   assigningChairId,
-  onChangeMemberStatus,
-  changingStatusMemberId,
-  onInviteMember,
-  onComposeCommunication,
-  onSaveMemberFee,
-  savingFeeMemberId,
 }: BandAtomProps) {
-  const [addingLineup, setAddingLineup] = useState(false);
-  const [editingSegmentsFor, setEditingSegmentsFor] = useState<string | null>(null);
+  const [choosingLineupFor, setChoosingLineupFor] = useState<BandBlockData | null>(null);
 
-  const editingLineup = lineups.find((l) => l.id === editingSegmentsFor) ?? null;
-  const vacantChairs = chairs
-    .filter((c) => c.memberId === null)
-    .sort((a, b) => a.order - b.order);
-
-  // #983's first ruling: there is no "Decide later" here. Opening this sheet *is* later, so the
-  // empty state offers the two writes and nothing that writes nothing.
-  if (lineups.length === 0 && chairs.length === 0) {
-    return (
-      <>
-        <EmptyState
-          icon={<Users size={32} />}
-          heading="No band yet"
-          description="Add one of your saved lineups, or add parts one at a time."
-          action={
-            <div className="flex flex-col items-center gap-2">
-              <GhostButton variant="primary" onClick={() => setAddingLineup(true)}>Add a lineup</GhostButton>
-              <AddPartFooter
-                lineups={lineups}
-                instrumentVocabulary={instrumentVocabulary}
-                onAddPart={onAddChair}
-                isAddingPart={isAddingChair}
-              />
-            </div>
-          }
-        />
-        {addingLineup && (
-          <AddLineupDialog
-            lineupTemplates={lineupTemplates}
-            lineupTemplatesLoading={lineupTemplatesLoading}
-            packages={packages}
-            lineups={lineups}
-            chairs={chairs}
-            members={members}
-            onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setAddingLineup(false); }}
-            isApplying={isApplyingLineup}
-            onClose={() => setAddingLineup(false)}
-          />
-        )}
-      </>
-    );
-  }
+  const blocks = bandBlocks(packages, sets, lineups, chairs);
+  const bookingLineupOptions = lineupPickerOptions(lineups, packages, chairs);
+  const templateOptions = lineupTemplates.map((template) => ({
+    id: template.id,
+    label: template.label,
+    roles: template.slots.map((slot) => slot.role).join(', '),
+  }));
 
   return (
-    <div className="space-y-4">
-      {lineups.length > 0 && (
-        <LineupsCard
-          lineups={lineups}
-          chairs={chairs}
-          packages={packages}
-          onEditSegments={setEditingSegmentsFor}
-          onRemoveLineup={onRemoveLineup}
-          removingLineupId={removingLineupId}
-          onAddLineup={() => setAddingLineup(true)}
-        />
-      )}
+    <div className="space-y-3.5">
+      {blocks.map((block) => {
+        const packageId = block.packageId;
+        const lineupPicker =
+          block.kind === 'package' && packageId ? (
+            <PackageLineupPicker
+              packageLabel={block.title}
+              currentLineupId={block.lineup?.id ?? null}
+              currentLineupLabel={block.lineupName ?? 'Decide later'}
+              bookingLineups={bookingLineupOptions}
+              lineupTemplates={templateOptions}
+              lineupTemplatesLoading={lineupTemplatesLoading}
+              affectedPlayersForChoice={(choice) =>
+                affectedPlayersForPackageChoice(
+                  packageId,
+                  choice,
+                  lineups,
+                  chairs,
+                  members,
+                  packages,
+                )
+              }
+              onChoose={(choice) => onSetPackageLineup(packageId, choice)}
+              isSaving={isSettingPackageLineup}
+            />
+          ) : null;
 
-      <PlayersCard
-        bookingId={bookingId}
-        members={members}
-        chairs={chairs}
-        lineups={lineups}
-        hasPackages={packages.length > 0}
-        onUnassignChair={(chairId) => onAssignChair(chairId, null)}
-          onChangeStatus={onChangeMemberStatus}
-          changingStatusMemberId={changingStatusMemberId}
-          onInviteMember={onInviteMember}
-          onComposeCommunication={onComposeCommunication}
-        onSaveFee={onSaveMemberFee}
-        savingFeeMemberId={savingFeeMemberId}
-      />
+        return (
+          <BandBlock
+            key={block.key}
+            block={block}
+            lineupPicker={lineupPicker}
+            members={members}
+            venue={venue}
+            instrumentVocabulary={instrumentVocabulary}
+            onRenamePart={onRenamePart}
+            renamingChairId={renamingChairId}
+            onOrderParts={onOrderParts}
+            orderingLineupId={orderingLineupId}
+            onChooseLineup={() => setChoosingLineupFor(block)}
+            onRemoveLineup={onRemoveLineup}
+            removingLineupId={removingLineupId}
+            onAddPart={onAddChair}
+            isAddingPart={isAddingChair}
+            onAssignChair={onAssignChair}
+            assigningChairId={assigningChairId}
+            onRemoveChair={onRemoveChair}
+          />
+        );
+      })}
 
-      <PartsToFillCard
-        vacantChairs={vacantChairs}
-        lineups={lineups}
-        hasPackages={packages.length > 0}
-        venue={venue}
-        instrumentVocabulary={instrumentVocabulary}
-        onAssignChair={onAssignChair}
-        assigningChairId={assigningChairId}
-        onAddPart={onAddChair}
-        isAddingPart={isAddingChair}
-        onRemovePart={onRemoveChair}
-        removingPartId={removingChairId}
-      />
-
-      {addingLineup && (
+      {choosingLineupFor && (
         <AddLineupDialog
           lineupTemplates={lineupTemplates}
           lineupTemplatesLoading={lineupTemplatesLoading}
-          packages={packages}
+          packages={[]}
           lineups={lineups}
           chairs={chairs}
           members={members}
-          onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setAddingLineup(false); }}
+          onApply={(id, packageIds) => { onApplyLineup(id, packageIds); setChoosingLineupFor(null); }}
           isApplying={isApplyingLineup}
-          onClose={() => setAddingLineup(false)}
+          onClose={() => setChoosingLineupFor(null)}
         />
       )}
 
-      {editingLineup && (
-        <LineupSegmentsDialog
-          lineup={editingLineup}
-          chairs={chairs}
-          members={members}
-          packages={packages}
-          onSave={(packageIds) => { onSetLineupSegments(editingLineup.id, packageIds); setEditingSegmentsFor(null); }}
-          isSaving={isSettingLineupSegments}
-          onClose={() => setEditingSegmentsFor(null)}
-        />
-      )}
     </div>
   );
 }

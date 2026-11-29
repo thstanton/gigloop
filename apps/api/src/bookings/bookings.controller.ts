@@ -31,6 +31,7 @@ import { AssignChairDto } from './dto/assign-chair.dto';
 import { UpdateBandMemberDto } from './dto/update-band-member.dto';
 import { ApplyLineupTemplateDto } from './dto/apply-lineup-template.dto';
 import { UpdateLineupSegmentsDto } from './dto/update-lineup-segments.dto';
+import { SetPackageLineupDto } from './dto/set-package-lineup.dto';
 import { UpsertMusicFormConfigDto } from './dto/upsert-music-form-config.dto';
 import { UpdateContractDto } from './dto/update-contract.dto';
 import { UpdateChecklistItemDto } from './dto/update-checklist-item.dto';
@@ -351,6 +352,21 @@ export class BookingsController {
     @Param('packageId') packageId: string,
   ) {
     return this.service.removePackage(req.userId, id, packageId);
+  }
+
+  @ApiOperation({ summary: 'Switch the Lineup assigned to one booking-owned Package' })
+  @ApiResponse({ status: 200, type: BookingResponseDto, description: 'Updated booking' })
+  @ApiResponse({ status: 400, description: 'The lineup choice does not match its required id.' })
+  @ApiResponse({ status: 404, description: 'Booking, package, lineup, or lineup template not found.' })
+  @Patch(':id/packages/:packageId/lineup')
+  setPackageLineup(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Param('packageId') packageId: string,
+    @Body() dto: SetPackageLineupDto,
+  ) {
+    assertBandMembersEnabled();
+    return this.service.setPackageLineup(req.userId, id, packageId, dto);
   }
 
   @ApiOperation({ summary: 'Apply a lineup template to a booking, targeting a set of segments (creates chairs)' })

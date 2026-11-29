@@ -1,72 +1,104 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, screen, userEvent, within } from 'storybook/test';
+import { http, HttpResponse } from 'msw';
 import { BandAtom } from './BandAtom';
-import { bandMember, lineupTemplate } from '@/test/factories';
-import type { BookingBandChair, BookingChairCallTime, BookingPackageSummary } from '@/types/api';
+import { bandMember, contact, lineupTemplate } from '@/test/factories';
+import type { BookingBandChair, BookingLineup, BookingPackageSummary, PerformanceSet } from '@/types/api';
 
-// The Band atom is presentational: it owns no mutation and no fetch. The host (BandSheet) passes
-// the lineups/chairs/members/packages and signals every edit via a callback.
+// #1059 (ADR-0084 §2, design contract artboard 3): the Band atom is **structure only** — one block
+// per package in itinerary order, each with its lineup and parts. Presentational: it owns no
+// mutation and no fetch; the host (BandSheet, BandSection) wires every edit via a callback.
 //
-// These are #983's resolved story states, built for #987. States 1-7 are the data shapes (smoke);
-// 8-11 are the interactions. The one they all exist to prove is `OneLineupManySegments`: **four
-// parts, not eight**, for a four-piece playing two sets.
+// The six named states are the canvas's: FullGig, PartMenuOpen, SharedLineupExpanded, DecideLater,
+// PackagelessGig, ParkedLineup. The fixture is the canvas wedding.
 
+const CER = 'pkg-ceremony';
 const DRINKS = 'pkg-drinks';
+const BREAKFAST = 'pkg-breakfast';
 const EVENING = 'pkg-evening';
 
-const twoSegments: BookingPackageSummary[] = [
-  { id: DRINKS, order: 1, label: 'Drinks Reception', icon: 'guitar' },
-  { id: EVENING, order: 2, label: 'Evening Party', icon: 'guitar' },
+const weddingPackages: BookingPackageSummary[] = [
+  { id: CER, order: 1, label: 'Ceremony', icon: 'guitar' },
+  { id: DRINKS, order: 2, label: 'Drinks', icon: 'guitar' },
+  { id: BREAKFAST, order: 3, label: 'Wedding breakfast', icon: 'guitar' },
+  { id: EVENING, order: 4, label: 'Evening', icon: 'guitar' },
 ];
 
-const fourPieceRoles = ['Vocals', 'Guitar', 'Bass', 'Drums'];
-
-// The server derives one call time per segment a band plays, in the booking's package order — a
-// band on both sets is called twice, and the part row shows both. These fixtures mirror that:
-// a story whose Lineup plays one segment must pass that segment's call alone, or the row claims a
-// call the booking does not have.
-const DRINKS_CALL: BookingChairCallTime = { segmentId: DRINKS, segmentLabel: 'Drinks Reception', startTime: '18:00' };
-const EVENING_CALL: BookingChairCallTime = { segmentId: EVENING, segmentLabel: 'Evening Party', startTime: '20:30' };
-const BOTH_CALLS = [DRINKS_CALL, EVENING_CALL];
-/** The package-less bucket: no Package names it, so `callTimeParts` says "Whole gig" instead. */
-const WHOLE_GIG_CALL: BookingChairCallTime = { segmentId: null, segmentLabel: null, startTime: '18:00' };
-
-/** Four parts in ONE band — the collapse ADR-0081 exists for. */
-const fourPieceChairs = (
-  lineupId: string,
-  memberIds: Array<string | null> = [null, null, null, null],
-  callTimes: BookingChairCallTime[] = BOTH_CALLS,
-): BookingBandChair[] =>
-  fourPieceRoles.map((role, i) => ({
-    id: `ch-${lineupId}-${i}`,
-    role,
-    order: i + 1,
-    lineupId,
-    memberId: memberIds[i] ?? null,
-    callTimes,
-  }));
-
-const sam = bandMember({
-  id: 'm-sam',
-  contactId: 'c-sam',
-  contact: { id: 'c-sam', name: 'Sam Okonkwo', email: 'sam@example.com' },
-  status: 'CONFIRMED',
-  sessionFee: '180.00',
+const set = (id: string, packageId: string | null, startTime: string | null, order: number): PerformanceSet => ({
+  id,
+  order,
+  duration: 45,
+  startTime,
+  label: null,
+  packageId,
 });
 
+const weddingSets: PerformanceSet[] = [
+  set('s1', CER, '13:00', 1),
+  set('s2', DRINKS, '14:00', 2),
+  set('s3', BREAKFAST, '16:00', 3),
+  set('s4', EVENING, '19:30', 4),
+];
+
+const chair = (id: string, role: string, order: number, lineupId: string, memberId: string | null): BookingBandChair => ({
+  id,
+  role,
+  order,
+  lineupId,
+  memberId,
+  callTimes: [],
+});
+
+const you = bandMember({
+  id: 'm-you',
+  contactId: 'c-you',
+  contact: { id: 'c-you', name: 'Tim Stanton', email: null },
+  status: 'CONFIRMED',
+  isSelf: true,
+});
 const ana = bandMember({
   id: 'm-ana',
   contactId: 'c-ana',
-  contact: { id: 'c-ana', name: 'Ana Reis', email: 'ana@example.com' },
-  status: 'INVITED',
-  sessionFee: null,
+  contact: { id: 'c-ana', name: 'Ana Rossi', email: 'ana@example.com' },
+  status: 'CONFIRMED',
 });
+const ben = bandMember({
+  id: 'm-ben',
+  contactId: 'c-ben',
+  contact: { id: 'c-ben', name: 'Ben Carter', email: 'ben@example.com' },
+  status: 'CONFIRMED',
+});
+const priya = bandMember({
+  id: 'm-priya',
+  contactId: 'c-priya',
+  contact: { id: 'c-priya', name: 'Priya Shah', email: 'priya@example.com' },
+  status: 'INVITED',
+});
+
+// The canvas wedding: a solo ceremony, a trio that plays the drinks AND the wedding breakfast (one
+// lineup, three parts — not six), and a five-piece evening with one part still empty.
+const weddingLineups: BookingLineup[] = [
+  { id: 'lu-solo', label: 'Solo', packageIds: [CER] },
+  { id: 'lu-trio', label: 'Trio', packageIds: [DRINKS, BREAKFAST] },
+  { id: 'lu-five', label: '5-piece', packageIds: [EVENING] },
+];
+const weddingChairs: BookingBandChair[] = [
+  chair('ch-piano', 'Piano', 1, 'lu-solo', 'm-you'),
+  chair('ch-keys', 'Keys', 1, 'lu-trio', 'm-you'),
+  chair('ch-bass', 'Bass', 2, 'lu-trio', 'm-ana'),
+  chair('ch-sax', 'Sax', 3, 'lu-trio', 'm-ben'),
+  chair('ch-e-keys', 'Keys', 1, 'lu-five', 'm-you'),
+  chair('ch-e-bass', 'Bass', 2, 'lu-five', 'm-ana'),
+  chair('ch-e-sax', 'Sax', 3, 'lu-five', 'm-ben'),
+  chair('ch-guitar', 'Guitar', 4, 'lu-five', 'm-priya'),
+  chair('ch-drums', 'Drums', 5, 'lu-five', null),
+];
 
 const lineupTemplates = [
   lineupTemplate({
-    id: 'lt-four',
-    label: 'My four-piece',
-    slots: fourPieceRoles.map((role, i) => ({ id: `ls${i}`, role, order: i })),
+    id: 'lt-trio',
+    label: 'My trio',
+    slots: ['Keys', 'Bass', 'Sax'].map((role, i) => ({ id: `ls${i}`, role, order: i })),
   }),
 ];
 
@@ -74,383 +106,317 @@ const meta = {
   component: BandAtom,
   tags: ['ai-generated'],
   args: {
-    bookingId: 'booking-1',
-    lineups: [],
-    chairs: [],
-    members: [],
-    packages: twoSegments,
+    lineups: weddingLineups,
+    chairs: weddingChairs,
+    members: [you, ana, ben, priya],
+    packages: weddingPackages,
+    sets: weddingSets,
     venue: null,
-    instrumentVocabulary: ['Bass', 'Drums', 'Saxophone', 'Vocals'],
+    instrumentVocabulary: ['Bass', 'Drums', 'Guitar', 'Keys', 'Sax'],
     lineupTemplates,
     lineupTemplatesLoading: false,
     onApplyLineup: fn(),
     isApplyingLineup: false,
-    onSetLineupSegments: fn(),
-    isSettingLineupSegments: false,
+    onSetPackageLineup: fn(async () => undefined),
+    isSettingPackageLineup: false,
+    onRenamePart: fn(async () => undefined),
+    renamingChairId: null,
+    onOrderParts: fn(async () => undefined),
+    orderingLineupId: null,
     onRemoveLineup: fn(),
     removingLineupId: null,
     onAddChair: fn(),
     isAddingChair: false,
     onRemoveChair: fn(),
-    removingChairId: null,
     onAssignChair: fn(),
     assigningChairId: null,
-    onChangeMemberStatus: fn(),
-    changingStatusMemberId: null,
-    onInviteMember: fn(),
-    onComposeCommunication: fn(),
-    onSaveMemberFee: fn(),
-    savingFeeMemberId: null,
   },
 } satisfies Meta<typeof BandAtom>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// ── 1 ─────────────────────────────────────────────────────────────────────────
-export const OneLineupWholeGig: Story = {
-  name: '1. One band, no packages on the booking — plays the whole gig, no band name on any part',
+// ── FullGig · artboard 3 ─────────────────────────────────────────────────────
+export const FullGig: Story = {
+  name: 'FullGig — the canvas wedding: one block per package, a shared lineup collapsed on its second block',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    // One block per package, in itinerary order, each with its first set's start time.
+    const blocks = canvas.getAllByRole('region');
+    await expect(blocks.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Ceremony',
+      'Drinks',
+      'Wedding breakfast',
+      'Evening',
+    ]);
+    for (const time of ['13:00', '14:00', '16:00', '19:30']) {
+      await expect(canvas.getByText(time)).toBeVisible();
+    }
+
+    // The trio plays two packages: both blocks say so, and only the first lists its parts.
+    await expect(canvas.getByText('also plays Wedding breakfast')).toBeVisible();
+    await expect(canvas.getByText('also plays Drinks')).toBeVisible();
+    await expect(
+      canvas.getByText(/Same three parts as Drinks — Keys: You · Bass: Ana Rossi · Sax: Ben Carter\./),
+    ).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Show parts' })).toBeVisible();
+
+    // The unfilled lineup says how many; the empty part is an amber "Needs a player".
+    await expect(canvas.getByText('1 still to fill')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /Needs a player/ })).toBeVisible();
+
+    // A player the musician is still waiting on says so; "You" is plain text, not a name button.
+    await expect(canvas.getByText('waiting')).toBeVisible();
+    await expect(canvas.getAllByText('You').length).toBeGreaterThan(0);
+
+    // "+ Add a part" at the foot of every block that lists parts — three, not four.
+    await expect(canvas.getAllByRole('button', { name: 'Add a part' })).toHaveLength(3);
+
+    // Must not: relationship controls, the retired cards, or retired words.
+    await expect(canvas.queryByRole('button', { name: /invit/i })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: /fee/i })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('link', { name: /portal/i })).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/Parts to fill|Who plays what|Players/)).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/segment|whole day/i)).not.toBeInTheDocument();
+  },
+};
+
+// ── PartMenuOpen · artboard 3 ────────────────────────────────────────────────
+export const PartMenuOpen: Story = {
+  name: 'PartMenuOpen — a part’s ⋯: change player, empty, rename, or remove',
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // Two triggers share the label (a phone sheet and a desktop dropdown; only CSS hides one), so
+    // take the first — either opens the same three items.
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Actions for the Guitar part' })[0]);
+
+    await expect(await screen.findByText('Change player')).toBeVisible();
+    await expect(screen.getByText('Empty this part')).toBeVisible();
+    await expect(screen.getByText('Rename part')).toBeVisible();
+    await expect(screen.getByText('Remove part')).toBeVisible();
+
+    await userEvent.click(screen.getByText('Empty this part'));
+    await expect(args.onAssignChair).toHaveBeenCalledWith('ch-guitar', null);
+  },
+};
+
+export const OrderParts: Story = {
+  name: 'OrderParts — a package block menu reorders its parts with arrows',
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getAllByRole('button', { name: 'Actions for Evening' })[0]);
+    await userEvent.click(await screen.findByText('Order parts…'));
+
+    const dialog = within(await screen.findByRole('dialog'));
+    const list = dialog.getByRole('list');
+    const roles = () =>
+      within(list).getAllByRole('listitem').map((item) => item.querySelector('span')?.textContent);
+    await expect(dialog.getByRole('heading', { name: 'Order parts — 5-piece' })).toBeVisible();
+    await expect(roles()).toEqual(['Keys', 'Bass', 'Sax', 'Guitar', 'Drums']);
+    await expect(dialog.queryByRole('button', { name: /drag/i })).not.toBeInTheDocument();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Move Sax up' }));
+    await expect(roles()).toEqual(['Keys', 'Sax', 'Bass', 'Guitar', 'Drums']);
+    await expect(args.onOrderParts).not.toHaveBeenCalled();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Save order' }));
+    await expect(args.onOrderParts).toHaveBeenCalledWith('lu-five', [
+      'ch-e-keys',
+      'ch-e-sax',
+      'ch-e-bass',
+      'ch-guitar',
+      'ch-drums',
+    ]);
+  },
+};
+
+// ── SharedLineupExpanded · artboard 3 ────────────────────────────────────────
+export const SharedLineupExpanded: Story = {
+  name: 'SharedLineupExpanded — "Show parts" lists the trio’s parts under the second package too',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const breakfast = within(canvas.getByRole('region', { name: 'Wedding breakfast' }));
+    await userEvent.click(breakfast.getByRole('button', { name: 'Show parts' }));
+
+    await expect(breakfast.getByText('Keys')).toBeVisible();
+    await expect(breakfast.getByText('Bass')).toBeVisible();
+    await expect(breakfast.getByText('Sax')).toBeVisible();
+    await expect(breakfast.queryByText(/Same three parts/)).not.toBeInTheDocument();
+    await userEvent.click(breakfast.getByRole('button', { name: 'Hide parts' }));
+    await expect(breakfast.getByText(/Same three parts as Drinks/)).toBeVisible();
+  },
+};
+
+// ── DecideLater · artboard 3 ─────────────────────────────────────────────────
+export const DecideLater: Story = {
+  name: 'DecideLater — packages with no lineup: the selector reads "Decide later", nothing to add parts to',
+  args: { lineups: [], chairs: [], members: [] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('region')).toHaveLength(4);
+    await expect(canvas.getAllByRole('combobox', { name: /Lineup for/ })).toHaveLength(4);
+    // A part needs a lineup to join, so there is nothing to add one to yet.
+    await expect(canvas.queryByRole('button', { name: 'Add a part' })).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/still to fill/)).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Lineup for Evening' }));
+    const picker = within(await screen.findByRole('listbox'));
+    await expect(picker.getByText('Your lineups')).toBeVisible();
+    await expect(picker.getByText('My trio')).toBeVisible();
+    await expect(picker.getByRole('option', { name: /Decide later/ })).toBeVisible();
+  },
+};
+
+// ── PackagelessGig · artboard 3 ──────────────────────────────────────────────
+export const PackagelessGig: Story = {
+  name: 'PackagelessGig — a booking with no packages has one block, "The gig"',
   args: {
     packages: [],
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [] }],
-    chairs: fourPieceChairs('lu-1', undefined, [WHOLE_GIG_CALL]),
+    sets: [set('s1', null, '19:00', 1)],
+    lineups: [{ id: 'lu-1', label: null, packageIds: [] }],
+    chairs: [
+      chair('c1', 'Vocals', 1, 'lu-1', 'm-you'),
+      chair('c2', 'Guitar', 2, 'lu-1', 'm-ana'),
+    ],
+    members: [you, ana],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Plays the whole gig')).toBeVisible();
-    // The suppression rule: one band on the booking, so its name never appears on a part row —
-    // only as the Lineups card's own row.
-    await expect(canvas.getAllByText('My four-piece')).toHaveLength(1);
+    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    await expect(canvas.getByRole('region', { name: 'The gig' })).toBeVisible();
+    // An unnamed lineup reads as its size — never "Band".
+    await expect(canvas.getByRole('button', { name: 'Lineup for The gig: Duo' })).toBeVisible();
+    await expect(canvas.queryByText('Band')).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/whole gig|whole day/i)).not.toBeInTheDocument();
   },
 };
 
-// ── 2 ─── THE ONE #987 EXISTS FOR ────────────────────────────────────────────
-export const OneLineupManySegments: Story = {
-  name: '2. One band playing two sets — FOUR parts, not eight (#979’s founding complaint)',
+export const PackagelessMultipleLineups: Story = {
+  name: 'Packageless booking — multiple lineups and all their parts share one “The gig” block',
   args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS, EVENING] }],
-    chairs: fourPieceChairs('lu-1'),
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    // The plays line names both sets…
-    await expect(canvas.getByText('Plays Drinks Reception and Evening Party')).toBeVisible();
-    // …and there are FOUR parts, not eight. Before #987 this booking produced two Lineups and
-    // eight chairs, which the musician de-duplicated by reading a segment suffix on every badge.
-    await expect(canvas.getByText('4 parts · 4 still to fill')).toBeVisible();
-    for (const role of fourPieceRoles) {
-      await expect(canvas.getAllByText(role)).toHaveLength(1);
-    }
-  },
-};
-
-export const ExistingMemberCanResendInvitation: Story = {
-  name: 'Player row offers a per-person resend action',
-  args: {
-    lineups: [{ id: 'lu-invite', label: 'My four-piece', packageIds: [] }],
-    chairs: fourPieceChairs('lu-invite', ['m-ana', null, null, null], [WHOLE_GIG_CALL]),
-    members: [ana],
-    onInviteMember: fn(),
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Resend invitation to Ana Reis' }));
-    await expect(args.onInviteMember).toHaveBeenCalledWith('m-ana');
-  },
-};
-
-export const ConfirmedMemberCanOpenInvitationOptions: Story = {
-  name: 'Confirmed players can still open the invitation message to copy it',
-  args: {
-    lineups: [{ id: 'lu-confirmed', label: 'My four-piece', packageIds: [] }],
-    chairs: fourPieceChairs('lu-confirmed', ['m-sam', null, null, null], [WHOLE_GIG_CALL]),
-    members: [sam],
-    onInviteMember: fn(),
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Invitation options for Sam Okonkwo' }));
-    await expect(args.onInviteMember).toHaveBeenCalledWith('m-sam');
-  },
-};
-
-// ── 3 ─────────────────────────────────────────────────────────────────────────
-export const TwoLineups: Story = {
-  name: '3. Ceremony solo + reception seven-piece, one person in both — ONE player row, two parts',
-  args: {
+    packages: [],
+    sets: [set('s1', null, '19:00', 1)],
     lineups: [
-      { id: 'lu-solo', label: 'Ceremony solo', packageIds: [DRINKS] },
-      { id: 'lu-seven', label: 'My seven-piece', packageIds: [EVENING] },
+      { id: 'lu-solo', label: 'Solo', packageIds: [] },
+      { id: 'lu-trio', label: 'Trio', packageIds: [] },
     ],
     chairs: [
-      { id: 'ch-piano', role: 'Piano', order: 1, lineupId: 'lu-solo', memberId: 'm-sam', callTimes: [DRINKS_CALL] },
-      { id: 'ch-keys', role: 'Keys', order: 1, lineupId: 'lu-seven', memberId: 'm-sam', callTimes: [EVENING_CALL] },
-      { id: 'ch-bass', role: 'Bass', order: 2, lineupId: 'lu-seven', memberId: null, callTimes: [EVENING_CALL] },
+      chair('c1', 'Vocals', 1, 'lu-solo', 'm-you'),
+      chair('c2', 'Keys', 1, 'lu-trio', 'm-ana'),
+      chair('c3', 'Bass', 2, 'lu-trio', 'm-ben'),
     ],
-    members: [sam],
+    members: [you, ana, ben],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // ADR-0072 §2 / journey ②'s discriminator: ONE row for Sam, however many bands they play in.
-    await expect(canvas.getAllByText('Sam Okonkwo')).toHaveLength(1);
-    // Both their parts hang beneath that one row…
-    await expect(canvas.getByText('Piano')).toBeVisible();
-    await expect(canvas.getByText('Keys')).toBeVisible();
-    // …and now that the booking has two bands, part rows name theirs.
-    await expect(canvas.getAllByText('Ceremony solo').length).toBeGreaterThan(1);
+    await expect(canvas.getAllByRole('region')).toHaveLength(1);
+    const gig = within(canvas.getByRole('region', { name: 'The gig' }));
+    await expect(gig.getByText('Vocals')).toBeVisible();
+    await expect(gig.getByText('Keys')).toBeVisible();
+    await expect(gig.getByText('Bass')).toBeVisible();
   },
 };
 
-// ── 4 ─────────────────────────────────────────────────────────────────────────
-export const AllPartsFilled: Story = {
-  name: '4. Every part filled — the card says so rather than disappearing, and still offers + Add a part',
+// ── ParkedLineup · artboard 3 ────────────────────────────────────────────────
+export const ParkedLineup: Story = {
+  name: 'ParkedLineup — a parked lineup can be linked from a package picker',
   args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS, EVENING] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', 'm-ana', 'm-sam', 'm-ana']),
-    members: [sam, ana],
+    lineups: [...weddingLineups, { id: 'lu-spare', label: 'Spare duo', packageIds: [] }],
+    chairs: [
+      ...weddingChairs,
+      chair('ch-s1', 'Piano', 1, 'lu-spare', null),
+      chair('ch-s2', 'Cello', 2, 'lu-spare', 'm-ben'),
+    ],
   },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Parts to fill · all filled')).toBeVisible();
-    await expect(canvas.getByText('Every part on this gig has somebody playing it')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Add a part' })).toBeVisible();
-  },
-};
-
-// ── 5 ─────────────────────────────────────────────────────────────────────────
-export const NoLineupYet: Story = {
-  name: '5. Booking has packages but no band — empty state offers the two writes, and no "Decide later"',
-  args: { lineups: [], chairs: [], members: [] },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('No band yet')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Add a lineup' })).toBeVisible();
-    // #983's first ruling: opening this sheet IS "later", so nothing here writes nothing.
-    await expect(canvas.queryByText(/decide later/i)).not.toBeInTheDocument();
+    const parked = within(canvas.getByRole('region', { name: 'Not playing anything yet' }));
+    await expect(parked.getByText('Spare duo')).toBeVisible();
+    await expect(parked.getByText('Cello')).toBeVisible();
 
-    // "Add a part" must ASK for the role. It used to add one called "Vocals" the musician never
-    // named — the empty state hardcoded it while the card's own footer prompted properly.
-    await userEvent.click(canvas.getByRole('button', { name: 'Add a part' }));
-    // `getByLabelText`, not `getByRole('textbox')`: the role field carries a `list` for the
-    // instrument type-ahead, which gives the input an implicit combobox role.
-    await expect(canvas.getByLabelText('Part')).toBeVisible();
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getByRole('combobox', { name: 'Lineup for Evening' }));
+    await userEvent.click(await screen.findByRole('option', { name: /Spare duo — not playing anything yet/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await expect(dialog.getByText('Switch Evening to Spare duo?')).toBeVisible();
+
+    // Cancelling writes nothing.
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep 5-piece' }));
+    await expect(args.onSetPackageLineup).not.toHaveBeenCalled();
+  },
+};
+
+// ── Structural edits · acceptance: every edit works from a block ─────────────
+export const StructuralEdits: Story = {
+  name: 'Every structural edit works from a block: add a part, remove a part, remove a lineup',
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+
+    // Add a part — it asks for the role, and targets THIS block's lineup (no "which band?" select).
+    await userEvent.click(evening.getByRole('button', { name: 'Add a part' }));
     await expect(args.onAddChair).not.toHaveBeenCalled();
+    await userEvent.type(evening.getByLabelText('Part'), 'Trumpet');
+    await userEvent.click(evening.getByRole('button', { name: 'Add part' }));
+    await expect(args.onAddChair).toHaveBeenCalledWith('Trumpet', 'lu-five');
 
-    await userEvent.type(canvas.getByLabelText('Part'), 'Saxophone');
-    await userEvent.click(canvas.getByRole('button', { name: 'Add part' }));
-    await expect(args.onAddChair).toHaveBeenCalledWith('Saxophone', null);
+    // Remove a part.
+    await userEvent.click(evening.getAllByRole('button', { name: 'Actions for the Drums part' })[0]);
+    await userEvent.click(await screen.findByText('Remove part'));
+    await expect(args.onRemoveChair).toHaveBeenCalledWith('ch-drums');
   },
 };
 
-// ── 6 ─────────────────────────────────────────────────────────────────────────
-export const UnnamedLineup: Story = {
-  name: '6. A band built one part at a time, with no template behind it, renders as "Band"',
-  args: {
-    packages: [],
-    lineups: [{ id: 'lu-1', label: null, packageIds: [] }],
-    chairs: [{ id: 'ch1', role: 'Saxophone', order: 1, lineupId: 'lu-1', memberId: null, callTimes: [] }],
-    lineupTemplates: [],
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Band')).toBeVisible();
-    // No call time anywhere on the booking — absent, not zero.
-    await expect(canvas.getByText('No call time')).toBeVisible();
-  },
-};
-
-// ── 7 ─────────────────────────────────────────────────────────────────────────
-export const LineupPlayingNothing: Story = {
-  name: '7. A band on a packaged booking with no sets linked — "Plays nothing yet", in the warning tone',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [] }],
-    // A band playing nothing is called to nothing — its parts read "No call time", they do not
-    // borrow the whole-gig reading that the same empty `packageIds` earns in story 1.
-    chairs: fourPieceChairs('lu-1', undefined, []),
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    // The same empty `packageIds` that reads "Plays the whole gig" in story 1 — the booking having
-    // packages is what makes it mean something else (ADR-0081 §4).
-    await expect(canvas.getByText('Plays nothing yet')).toBeVisible();
-    await expect(canvas.getAllByText('No call time')).toHaveLength(4);
-  },
-};
-
-// ── 8 ─────────────────────────────────────────────────────────────────────────
-export const ChangeStatus: Story = {
-  name: '8. The status pill IS the dropdown — four options, a tick on the current one',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS, EVENING] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', 'm-sam', null, null]),
-    members: [sam],
+export const AssignFromBlock: Story = {
+  name: 'Assign — "Needs a player" opens the player picker and the chosen player fills that part',
+  parameters: {
+    msw: {
+      handlers: [
+        http.get('/api/contacts', () =>
+          HttpResponse.json([
+            contact({ id: 'c-sam', name: 'Sam Okafor', primaryRole: 'BAND_MEMBER', primaryBandRole: 'Drums' }),
+          ]),
+        ),
+      ],
+    },
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    // The pill is the trigger: the status word appears once, in the thing you press.
-    const trigger = canvas.getByRole('button', { name: 'Status for Sam Okonkwo' });
-    await expect(trigger).toHaveTextContent('Confirmed');
-
-    // #980 — the per-player preview link opens their real portal token, in preview mode, with a
-    // back-link to this booking.
-    const preview = canvas.getByRole('link', { name: "Preview Sam Okonkwo's portal" });
-    await expect(preview).toHaveAttribute(
-      'href',
-      '/band/m-sam-token?preview=admin&from=%2Fadmin%2Fbookings%2Fbooking-1',
-    );
-
-    await userEvent.click(trigger);
-
-    const menu = within(await screen.findByRole('menu'));
-    await expect(menu.getAllByRole('menuitem')).toHaveLength(4);
-
-    await userEvent.click(menu.getByRole('menuitem', { name: /Declined/ }));
-    await expect(args.onChangeMemberStatus).toHaveBeenCalledWith('m-sam', 'DECLINED');
-
-    // Their other parts are untouched — the status is on the person, not the seat.
-    await expect(canvas.getByText('Vocals')).toBeVisible();
-    await expect(canvas.getByText('Guitar')).toBeVisible();
-
-    // #1039's preprod regression: this band plays BOTH sets, so each of Sam's parts is called
-    // twice and says so. It previously showed one bare "18:00" — the earliest of the two — which
-    // left the reader with no sign the evening call existed at all.
-    // Four rows carry the pair, not two: Sam's two parts under Players, and the band's two vacant
-    // parts under Parts to fill — the same PartRow, which is the point of it being one component.
-    await expect(canvas.getAllByText('18:00 Drinks Reception')).toHaveLength(4);
-    await expect(canvas.getAllByText('20:30 Evening Party')).toHaveLength(4);
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getByRole('button', { name: /Needs a player/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Sam Okafor/ }));
+    await expect(args.onAssignChair).toHaveBeenCalledWith('ch-drums', 'c-sam');
   },
 };
 
-// ── 9 ─────────────────────────────────────────────────────────────────────────
-export const SetFee: Story = {
-  name: '9. The session fee is on the person — + Add fee opens, commits, and cancels cleanly',
+// "waiting" is the Players card's "Waiting on" (INVITED). Someone added but never asked is "Still
+// to sort" there, so the sheet must not claim the musician is waiting on them.
+export const AddedIsNotWaiting: Story = {
+  name: 'A player added but not yet invited is not "waiting"',
   args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS] }],
-    chairs: fourPieceChairs('lu-1', ['m-ana', null, null, null], [DRINKS_CALL]),
-    members: [ana],
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    const trigger = canvas.getByRole('button', { name: 'Add fee for Ana Reis' });
-    await userEvent.click(trigger);
-
-    await userEvent.type(canvas.getByRole('spinbutton', { name: 'fee for Ana Reis amount' }), '180');
-    await userEvent.click(canvas.getByRole('button', { name: 'Save fee for Ana Reis' }));
-    await expect(args.onSaveMemberFee).toHaveBeenCalledWith('m-ana', 180);
-
-    // Cancel restores the trigger unchanged (the story's props never change, so it reads as "add").
-    await userEvent.click(canvas.getByRole('button', { name: 'Add fee for Ana Reis' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Cancel fee for Ana Reis' }));
-    await expect(canvas.getByRole('button', { name: 'Add fee for Ana Reis' })).toBeVisible();
-  },
-};
-
-// ── 10 ────────────────────────────────────────────────────────────────────────
-export const FillAPart: Story = {
-  name: '10. Filling a vacant part hands the chair id and the contact id up',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS] }],
-    chairs: fourPieceChairs('lu-1', undefined, [DRINKS_CALL]),
+    members: [you, ana, ben, { ...priya, status: 'ADDED' }],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('4 parts · 4 still to fill')).toBeVisible();
-    // A filled part and an empty one are the SAME row — one component used twice.
-    await expect(canvas.getAllByRole('combobox', { name: 'Fill this part…' })).toHaveLength(4);
+    await expect(canvas.getByRole('button', { name: 'Priya Shah' })).toBeVisible();
+    await expect(canvas.queryByText('waiting')).not.toBeInTheDocument();
   },
 };
 
-// ── 11 ─── JOURNEY ④ ─────────────────────────────────────────────────────────
-export const LineupLosesASegment: Story = {
-  name: '11. Journey ④ — taking a set off a band names who is affected and what survives',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS, EVENING] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', 'm-ana', null, null]),
-    members: [sam, ana],
-  },
+export const RemoveLineup: Story = {
+  name: 'Remove lineup — from the block’s ⋯, behind a confirmation that names the other package it plays',
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Actions' }));
-    await userEvent.click(await screen.findByText('What they play…'));
+    const drinks = within(canvas.getByRole('region', { name: 'Drinks' }));
+    await userEvent.click(drinks.getAllByRole('button', { name: 'Actions for Drinks' })[0]);
+    await userEvent.click(await screen.findByText('Remove lineup'));
 
     const dialog = within(await screen.findByRole('dialog'));
-    await expect(dialog.getByText('Currently plays Drinks Reception and Evening Party.')).toBeVisible();
-
-    // Untick the drinks set.
-    await userEvent.click(dialog.getByRole('button', { name: /Drinks Reception/ }));
-
-    // The warning is the point: it names the affected players and states what survives, so the
-    // safe operation does not look like the destructive one.
-    await expect(dialog.getByText('My four-piece will no longer play Drinks Reception.')).toBeVisible();
-    await expect(
-      dialog.getByText(/Sam Okonkwo, Ana Reis keep their part in Evening Party, along with their invitation and confirmation\./),
-    ).toBeVisible();
-
-    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
-    await expect(args.onSetLineupSegments).toHaveBeenCalledWith('lu-1', [EVENING]);
-  },
-};
-
-// ── Regression cover, found in review ────────────────────────────────────────
-
-// Applying a lineup DELETES the band it displaces, with its parts and their confirmations. The
-// segment selection defaults to every set, so the default choice on a booking that already has a
-// band is the destructive one — and it warned about nothing. Journey ④, which destroys nothing,
-// warned prominently; the safe operation shouted and the destructive one was silent.
-export const ApplyWouldSweepAnExistingBand: Story = {
-  name: 'Adding a lineup over a band that already plays those sets says whose seats it takes',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS, EVENING] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', 'm-ana', null, null]),
-    members: [sam, ana],
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Add a lineup' }));
-
-    const dialog = within(await screen.findByRole('dialog'));
-    // Both sets are selected by default, so the four-piece would be swept.
-    await expect(dialog.getByText('This replaces My four-piece.')).toBeVisible();
-    await expect(
-      dialog.getByText(/Sam Okonkwo, Ana Reis lose their parts and their confirmation\./),
-    ).toBeVisible();
-
-    // Untick one set and the four-piece survives — so the warning goes.
-    await userEvent.click(dialog.getByRole('button', { name: /Evening Party/ }));
-    await expect(dialog.queryByText('This replaces My four-piece.')).not.toBeInTheDocument();
-  },
-};
-
-// A member holding no parts is not a player. Emptying someone's last part used to drop them from
-// this card while leaving them on the Info tab as an unlabelled chip, with no way to clear them
-// (#987 removed the per-person remove). One rule, `rendersAsPlayer`, now governs both surfaces.
-export const MemberWithNoPartsIsNotAPlayer: Story = {
-  name: 'Someone holding no parts does not render as a player — unless they are you',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', null, null, null], [DRINKS_CALL]),
-    members: [sam, ana],
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('Sam Okonkwo')).toBeVisible();
-    await expect(canvas.queryByText('Ana Reis')).not.toBeInTheDocument();
-  },
-};
-
-export const CommunicationActionsArePerMember: Story = {
-  name: 'Call sheet and final details actions target one player at a time',
-  args: {
-    lineups: [{ id: 'lu-1', label: 'My four-piece', packageIds: [DRINKS] }],
-    chairs: fourPieceChairs('lu-1', ['m-sam', null, null, null], [DRINKS_CALL]),
-    members: [sam],
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Send call sheet to Sam Okonkwo' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Send final details to Sam Okonkwo' }));
-    await expect(args.onComposeCommunication).toHaveBeenNthCalledWith(1, 'm-sam', 'call-sheet');
-    await expect(args.onComposeCommunication).toHaveBeenNthCalledWith(2, 'm-sam', 'final-details');
+    await expect(dialog.getByText('Remove Trio?')).toBeVisible();
+    await expect(dialog.getByText(/plays Wedding breakfast too/)).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Confirm' }));
+    await expect(args.onRemoveLineup).toHaveBeenCalledWith('lu-trio');
   },
 };

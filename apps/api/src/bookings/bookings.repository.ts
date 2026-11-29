@@ -39,6 +39,12 @@ export type LineupSelection = {
   packageTemplateIds: string[];
 };
 
+export type PackageLineupSelection =
+  | { kind: 'booking-lineup'; lineupId: string }
+  | { kind: 'template'; lineup: Pick<LineupTemplateWithSlots, 'label' | 'slots'> }
+  | { kind: 'new-lineup' }
+  | { kind: 'decide-later' };
+
 // The shape Copy Event clones from — the source booking loaded with the relations
 // cloneBookingCore re-creates (#507).
 export type BookingForClone = NonNullable<
@@ -903,9 +909,9 @@ export class BookingsRepository {
       await tx.bookingBandChair.createMany({
         data: lineup.slots.map((slot, i) => ({ userId, bookingId, lineupId: created.id, order: i + 1, role: slot.role })),
       });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    return this.prisma.booking.findFirst({ where: { id: bookingId }, select: bookingDetailSelect });
+    return this.prisma.booking.findFirst({ where: { id: bookingId, userId }, select: bookingDetailSelect });
   }
 
   // Takes a set of segments away from whatever Lineups currently play them, then deletes only those
@@ -956,23 +962,121 @@ export class BookingsRepository {
     }
   }
 
-  // #987 journey ④. Sets which segments a Lineup plays, replacing its whole link set. Chairs are
-  // never touched: a band losing the drinks set keeps its reception seats, its people, their tokens
-  // and their confirmations. Emptying the set leaves the Lineup standing — "plays nothing yet" is a
-  // state the musician looks at, not a reason to delete a band they built.
-  //
-  // Deliberately does NOT take the newly-claimed segments away from other Lineups. Two bands on one
-  // segment renders honestly on every surface, and a checkbox must never silently destroy a band
-  // the musician cannot see from here. Whether that invariant is wanted at all is #1020;
-  // it is not an AC of this issue.
+  // #987 journey ④ / #1020. Replaces a Lineup's whole package link set, displacing any competing
+  // Lineup from newly claimed packages in the same serializable transaction. Displaced Lineups and
+  // their chairs survive even when they have no packages left; this legacy operation edits links,
+  // not the Lineup itself. The package picker uses setPackageLineup below, whose explicit switch
+  // semantics also remove a displaced Lineup if it loses its final package.
   async setLineupSegments(userId: string, bookingId: string, lineupId: string, packageIds: string[]) {
     await this.prisma.$transaction(async (tx) => {
-      await tx.lineupPackage.deleteMany({ where: { lineupId } });
+      const competingLineups = packageIds.length
+        ? await tx.lineup.findMany({
+            where: {
+              userId,
+              bookingId,
+              id: { not: lineupId },
+              packages: { some: { packageId: { in: packageIds } } },
+            },
+            select: { id: true },
+          })
+        : [];
+      if (competingLineups.length) {
+        await tx.lineupPackage.deleteMany({
+          where: {
+            userId,
+            lineupId: { in: competingLineups.map((lineup) => lineup.id) },
+            packageId: { in: packageIds },
+          },
+        });
+      }
+      await tx.lineupPackage.deleteMany({ where: { userId, lineupId } });
       await tx.lineupPackage.createMany({
         data: packageIds.map((packageId) => ({ userId, lineupId, packageId })),
       });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    return this.prisma.booking.findFirst({ where: { id: bookingId, userId }, select: bookingDetailSelect });
+  }
+
+  private async applyPackageLineupSelection(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    bookingId: string,
+    packageId: string,
+    current: Array<{ id: string; _count: { packages: number } }>,
+    selection: PackageLineupSelection,
+  ): Promise<void> {
+    if (selection.kind === 'booking-lineup') {
+      if (!current.some((lineup) => lineup.id === selection.lineupId)) {
+        await tx.lineupPackage.create({
+          data: { userId, lineupId: selection.lineupId, packageId },
+        });
+      }
+      return;
+    }
+
+    if (selection.kind === 'decide-later') return;
+
+    const lineup = selection.kind === 'template' ? selection.lineup : null;
+    const created = await tx.lineup.create({
+      data: { userId, bookingId, label: lineup?.label ?? null },
+      select: { id: true },
     });
-    return this.prisma.booking.findFirst({ where: { id: bookingId }, select: bookingDetailSelect });
+    await tx.lineupPackage.create({
+      data: { userId, lineupId: created.id, packageId },
+    });
+    if (lineup?.slots.length) {
+      await tx.bookingBandChair.createMany({
+        data: lineup.slots.map((slot, index) => ({
+          userId,
+          bookingId,
+          lineupId: created.id,
+          order: index + 1,
+          role: slot.role,
+        })),
+      });
+    }
+  }
+
+  // Selects the one Lineup for a package. The serializable transaction prevents concurrent writes
+  // from both observing an empty package and committing two links. A displaced Lineup that still
+  // plays another package survives with its parts; one left with no package is removed with them.
+  async setPackageLineup(
+    userId: string,
+    bookingId: string,
+    packageId: string,
+    selection: PackageLineupSelection,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.lineup.findMany({
+        where: { userId, bookingId, packages: { some: { packageId } } },
+        select: { id: true, _count: { select: { packages: true } } },
+      });
+      const selectedLineupId = selection.kind === 'booking-lineup' ? selection.lineupId : null;
+      const displaced = current.filter((lineup) => lineup.id !== selectedLineupId);
+
+      if (displaced.length) {
+        await tx.lineupPackage.deleteMany({
+          where: {
+            userId,
+            packageId,
+            lineupId: { in: displaced.map((lineup) => lineup.id) },
+          },
+        });
+      }
+
+      await this.applyPackageLineupSelection(tx, userId, bookingId, packageId, current, selection);
+
+      const emptyDisplaced = displaced
+        .filter((lineup) => lineup._count.packages === 1)
+        .map((lineup) => lineup.id);
+      if (emptyDisplaced.length) {
+        await tx.lineup.deleteMany({
+          where: { userId, bookingId, id: { in: emptyDisplaced } },
+        });
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    return this.prisma.booking.findFirst({ where: { id: bookingId, userId }, select: bookingDetailSelect });
   }
 
   // "Remove … from this booking" on the Lineups card (#983). Cascades the Lineup's chairs and

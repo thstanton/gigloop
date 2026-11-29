@@ -33,6 +33,7 @@ type MockRepo = {
   updatePackage: jest.Mock;
   removePackage: jest.Mock;
   applyLineupTemplate: jest.Mock;
+  setPackageLineup: jest.Mock;
   findChair: jest.Mock;
   findLineup: jest.Mock;
   setLineupSegments: jest.Mock;
@@ -110,6 +111,7 @@ function makeRepo(): MockRepo {
     updatePackage: jest.fn(),
     removePackage: jest.fn(),
     applyLineupTemplate: jest.fn(),
+    setPackageLineup: jest.fn(),
     findChair: jest.fn(),
     findLineup: jest.fn(),
     setLineupSegments: jest.fn(),
@@ -1250,6 +1252,73 @@ describe('BookingsService', () => {
     });
   });
 
+  describe('setPackageLineup', () => {
+    const rawBooking = { ...booking, musicFormConfig: null, musicFormResponse: null, packages: [] };
+
+    beforeEach(() => {
+      repo.findBookingPackage.mockResolvedValue({ id: 'pkg1', label: 'Drinks', icon: 'music', order: 1 });
+      repo.setPackageLineup.mockResolvedValue(rawBooking);
+    });
+
+    it('links an existing booking-owned Lineup after proving package and Lineup ownership', async () => {
+      repo.findLineup.mockResolvedValue({ id: 'lu2', bookingId: 'b1', label: 'Trio' });
+
+      await service.setPackageLineup('u1', 'b1', 'pkg1', {
+        kind: 'booking-lineup',
+        lineupId: 'lu2',
+      });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', {
+        kind: 'booking-lineup',
+        lineupId: 'lu2',
+      });
+      expect(evaluator.onBandRosterChanged).toHaveBeenCalledWith('u1', 'b1');
+    });
+
+    it('copies a saved template into the one-package operation', async () => {
+      lineups.findOne.mockResolvedValue({
+        id: 'lt1',
+        label: 'My trio',
+        slots: [{ role: 'Keys', order: 1 }, { role: 'Bass', order: 2 }],
+      });
+
+      await service.setPackageLineup('u1', 'b1', 'pkg1', {
+        kind: 'template',
+        lineupTemplateId: 'lt1',
+      });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', {
+        kind: 'template',
+        lineup: { label: 'My trio', slots: [{ role: 'Keys', order: 1 }, { role: 'Bass', order: 2 }] },
+      });
+    });
+
+    it('forwards “Decide later” and re-evaluates the booking checklist', async () => {
+      await service.setPackageLineup('u1', 'b1', 'pkg1', { kind: 'decide-later' });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', { kind: 'decide-later' });
+      expect(evaluator.onBandRosterChanged).toHaveBeenCalledWith('u1', 'b1');
+    });
+
+    it('does not write when the package is not on this booking', async () => {
+      repo.findBookingPackage.mockResolvedValue(null);
+
+      await expect(
+        service.setPackageLineup('u1', 'b1', 'foreign', { kind: 'decide-later' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(repo.setPackageLineup).not.toHaveBeenCalled();
+    });
+
+    it('does not write when the chosen booking-owned Lineup is not on this booking', async () => {
+      repo.findLineup.mockResolvedValue(null);
+
+      await expect(
+        service.setPackageLineup('u1', 'b1', 'pkg1', { kind: 'booking-lineup', lineupId: 'foreign' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(repo.setPackageLineup).not.toHaveBeenCalled();
+    });
+  });
+
   describe('removeLineup', () => {
     const rawBooking = { ...booking, musicFormConfig: null, musicFormResponse: null, packages: [] };
 
@@ -1435,15 +1504,53 @@ describe('BookingsService', () => {
     it('sets isSelf on a freshly-created member row when the assigned contact is the account owner', async () => {
       repo.findChair.mockResolvedValue(chair);
       repo.findActiveMemberByContact.mockResolvedValue(null);
-      repo.createMember.mockResolvedValue({ id: 'm3', contactId: 'c3', isSelf: false });
-      repo.updateMember.mockResolvedValue({ id: 'm3', contactId: 'c3', isSelf: true });
+      repo.createMember.mockResolvedValue({ id: 'm3', contactId: 'c3', isSelf: false, status: 'ADDED' });
+      repo.updateMember.mockResolvedValue({ id: 'm3', contactId: 'c3', isSelf: true, status: 'CONFIRMED' });
       repo.setChairMember.mockResolvedValue({ ...chair, memberId: 'm3' });
       contacts.findOne.mockResolvedValue({ id: 'c3', isAccountOwner: true });
 
       await service.assignChair('u1', 'b1', 'ch1', { contactId: 'c3' });
 
-      expect(repo.updateMember).toHaveBeenCalledWith('m3', { isSelf: true });
+      expect(repo.updateMember).toHaveBeenCalledWith('m3', expect.objectContaining({ isSelf: true }));
       expect(repo.setChairMember).toHaveBeenCalledWith('ch1', 'm3');
+    });
+
+    // ═══ #1055, ADR-0084 §7 — nobody invites themselves: your own row is CONFIRMED straight away ═══
+    // Same write as `isSelf` (one request, no second PATCH). No invitedAt, and no respondedAt — the
+    // organiser did not "answer" anything.
+    it('confirms a freshly-created account-owner member row in the same update that sets isSelf', async () => {
+      repo.findChair.mockResolvedValue(chair);
+      repo.findActiveMemberByContact.mockResolvedValue(null);
+      repo.createMember.mockResolvedValue({ id: 'm3', contactId: 'c3', isSelf: false, status: 'ADDED' });
+      repo.setChairMember.mockResolvedValue({ ...chair, memberId: 'm3' });
+      contacts.findOne.mockResolvedValue({ id: 'c3', isAccountOwner: true });
+
+      await service.assignChair('u1', 'b1', 'ch1', { contactId: 'c3' });
+
+      expect(repo.updateMember).toHaveBeenCalledTimes(1);
+      expect(repo.updateMember).toHaveBeenCalledWith('m3', { isSelf: true, status: 'CONFIRMED' });
+    });
+
+    it('confirms an existing ADDED self row that predates the rule', async () => {
+      repo.findChair.mockResolvedValue(chair);
+      repo.findActiveMemberByContact.mockResolvedValue({ id: 'm1', contactId: 'c1', isSelf: true, status: 'ADDED' });
+      repo.setChairMember.mockResolvedValue({ ...chair, memberId: 'm1' });
+      contacts.findOne.mockResolvedValue({ id: 'c1', isAccountOwner: true });
+
+      await service.assignChair('u1', 'b1', 'ch1', { contactId: 'c1' });
+
+      expect(repo.updateMember).toHaveBeenCalledWith('m1', { status: 'CONFIRMED' });
+    });
+
+    it('never confirms a non-owner contact', async () => {
+      repo.findChair.mockResolvedValue(chair);
+      repo.findActiveMemberByContact.mockResolvedValue(null);
+      repo.createMember.mockResolvedValue({ id: 'm2', contactId: 'c2', isSelf: false, status: 'ADDED' });
+      repo.setChairMember.mockResolvedValue({ ...chair, memberId: 'm2' });
+
+      await service.assignChair('u1', 'b1', 'ch1', { contactId: 'c2' });
+
+      expect(repo.updateMember).not.toHaveBeenCalled();
     });
 
     it('does not call updateMember when the existing member row already matches the account-owner flag', async () => {

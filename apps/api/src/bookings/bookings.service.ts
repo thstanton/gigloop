@@ -1,8 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { BookingsRepository, type BookingDetailRow, type LineupSelection } from './bookings.repository';
+import {
+  BookingsRepository,
+  type BookingDetailRow,
+  type LineupSelection,
+  type PackageLineupSelection,
+} from './bookings.repository';
 import { ContractRepository } from './contract.repository';
+import { INITIAL_BAND_MEMBER_STATUS } from './band-member-status';
 import { MusicFormConfigRepository } from './music-form-config.repository';
 import { ChecklistRepository, ChecklistItemSeed } from '../checklist/checklist.repository';
 import { SeriesRepository } from '../series/series.repository';
@@ -21,6 +27,7 @@ import { AssignChairDto } from './dto/assign-chair.dto';
 import { UpdateBandMemberDto } from './dto/update-band-member.dto';
 import { ApplyLineupTemplateDto } from './dto/apply-lineup-template.dto';
 import { UpdateLineupSegmentsDto } from './dto/update-lineup-segments.dto';
+import { SetPackageLineupDto } from './dto/set-package-lineup.dto';
 import { UpsertMusicFormConfigDto } from './dto/upsert-music-form-config.dto';
 import { MailService } from '../mail/mail.service';
 import { substituteTiptapVariables } from '../mail/tiptap-substitute';
@@ -674,6 +681,41 @@ export class BookingsService {
     return this.mapBooking(booking!);
   }
 
+  async setPackageLineup(userId: string, bookingId: string, packageId: string, dto: SetPackageLineupDto) {
+    await this.assertOwnership(userId, bookingId);
+    const pkg = await this.repo.findBookingPackage(userId, bookingId, packageId);
+    if (!pkg) throw new NotFoundException('Package not found');
+    const selection = await this.resolvePackageLineupSelection(userId, bookingId, dto);
+    const booking = await this.repo.setPackageLineup(userId, bookingId, packageId, selection);
+    await this.reeval.onBandRosterChanged(userId, bookingId);
+    return this.mapBooking(booking!);
+  }
+
+  private async resolvePackageLineupSelection(
+    userId: string,
+    bookingId: string,
+    dto: SetPackageLineupDto,
+  ): Promise<PackageLineupSelection> {
+    switch (dto.kind) {
+      case 'booking-lineup': {
+        const lineup = await this.repo.findLineup(userId, bookingId, dto.lineupId!);
+        if (!lineup) throw new NotFoundException('Lineup not found');
+        return { kind: 'booking-lineup', lineupId: lineup.id };
+      }
+      case 'template': {
+        const lineup = await this.lineups.findOne(userId, dto.lineupTemplateId!);
+        if (!lineup) throw new NotFoundException('Lineup template not found');
+        return {
+          kind: 'template',
+          lineup: { label: lineup.label, slots: lineup.slots.map((slot) => ({ role: slot.role, order: slot.order })) },
+        };
+      }
+      case 'new-lineup':
+      case 'decide-later':
+        return { kind: dto.kind };
+    }
+  }
+
   // "Remove … from this booking" on the Lineups card (#983) — takes the band and its parts off the
   // gig. Booking-scoped member rows survive, as they do when a chair is deleted.
   async removeLineup(userId: string, bookingId: string, lineupId: string) {
@@ -750,8 +792,13 @@ export class BookingsService {
     const contact = await this.contacts.findOne(userId, dto.contactId);
     const existing = await this.repo.findActiveMemberByContact(userId, bookingId, dto.contactId);
     const member = existing ?? (await this.repo.createMember(userId, bookingId, dto.contactId));
-    if (member.isSelf !== contact.isAccountOwner) {
-      await this.repo.updateMember(member.id, { isSelf: contact.isAccountOwner });
+    // Nobody invites themselves (ADR-0084 §7): the account owner's row goes ADDED → CONFIRMED in
+    // the same write. No `invitedAt`/`respondedAt` — there was no invitation and no answer.
+    const selfUpdate: Prisma.BookingBandMemberUpdateInput = {};
+    if (member.isSelf !== contact.isAccountOwner) selfUpdate.isSelf = contact.isAccountOwner;
+    if (contact.isAccountOwner && member.status === INITIAL_BAND_MEMBER_STATUS) selfUpdate.status = 'CONFIRMED';
+    if (Object.keys(selfUpdate).length > 0) {
+      await this.repo.updateMember(member.id, selfUpdate);
     }
     const updated = await this.repo.setChairMember(chairId, member.id);
     await this.reeval.onBandRosterChanged(userId, bookingId);
