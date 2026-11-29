@@ -19,7 +19,14 @@ import { InlineHint } from '@/components/common/InlineHint';
 import { TEMPLATE_DISPLAY } from '@/features/templates/templateMeta';
 import { formatMissingVariables, type AttachmentState, type SeriesComposeTarget } from './composeHelpers';
 import { useComposeEmail } from './useComposeEmail';
-import type { ChecklistItem, Contact, Invoice, Template, BookingDetail } from '@/types/api';
+import type {
+  BuiltInTemplateType,
+  BookingDetail,
+  ChecklistItem,
+  Contact,
+  Invoice,
+  Template,
+} from '@/types/api';
 
 interface Props {
   bookingId: string;
@@ -30,7 +37,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTemplateType?: string;
-  onAfterSend?: (templateType: string | null) => void;
+  onAfterSend?: (templateType: BuiltInTemplateType | null) => void;
   /** #757 Hint A action: create the contract, then open its editor (same as the checklist shortcut). */
   onCreateContract: () => void;
   /** True while the create-contract mutation is in flight — disables hint A to prevent a double-fire. */
@@ -275,9 +282,9 @@ function ComposeEmailSheetBody(props: Props) {
         />
         <AttachmentIndicator state={vm.attachmentState} />
         {vm.invoiceSendBlockedReason && (
-          <p className="text-sm text-status-cancelled">{vm.invoiceSendBlockedReason}</p>
+          <p className="text-base text-status-cancelled">{vm.invoiceSendBlockedReason}</p>
         )}
-        {vm.resendNote && <p className="text-sm text-muted">{vm.resendNote}</p>}
+        {vm.resendNote && <p className="text-base text-muted">{vm.resendNote}</p>}
         {vm.showDateFields && (
           <InvoiceDateFields
             issueDate={vm.formIssueDate}

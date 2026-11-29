@@ -22,6 +22,7 @@ import type {
   BookingBand,
   BookingDetail,
   BookingListItem,
+  BuiltInTemplateType,
   Communication,
   Contract,
   Document,
@@ -60,7 +61,7 @@ export interface MobileBookingContentData {
 export interface MobileBookingContentActions {
   navigate: ReturnType<typeof useNavigate>;
   setSearchParams: (params: Record<string, string>) => void;
-  openCompose: (templateType?: string) => void;
+  openCompose: (templateType?: BuiltInTemplateType) => void;
   openEditInvoice: (invoice: Invoice) => void;
   onTurnOnMusicForm: () => void;
   onEditMusicForm: () => void;

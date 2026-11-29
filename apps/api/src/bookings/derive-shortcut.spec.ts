@@ -19,39 +19,37 @@ describe('deriveShortcut', () => {
       templateTypes: ['contract_cover', 'contract_and_deposit_cover'],
     };
 
-    it('bundles an expected deposit before its send step is complete', () => {
+    it.each(['DRAFT', 'ISSUED'])('bundles a deposit invoice in %s status', (status) => {
       expect(
-        deriveShortcut(contractSendRule, [
-          {
-            key: 'get_deposit_paid',
-            steps: [{ key: 'send_deposit_invoice', state: 'PENDING' }],
-          },
-        ]),
+        deriveShortcut(contractSendRule, [{ status }]),
       ).toEqual({
         shortcutType: 'send_email',
         shortcutTemplateType: 'contract_and_deposit_cover',
       });
     });
 
-    it('uses contract-only after the deposit send step is complete', () => {
-      expect(
-        deriveShortcut(contractSendRule, [
-          {
-            key: 'get_deposit_paid',
-            steps: [{ key: 'send_deposit_invoice', state: 'COMPLETE' }],
-          },
-        ]),
-      ).toEqual({ shortcutType: 'send_email', shortcutTemplateType: 'contract_cover' });
-    });
+    it.each(['SENT', 'PAID', 'VOID'])(
+      'uses contract-only for a deposit invoice in %s status',
+      (status) => {
+        expect(
+          deriveShortcut(contractSendRule, [{ status }]),
+        ).toEqual({
+          shortcutType: 'send_email',
+          shortcutTemplateType: 'contract_cover',
+        });
+      },
+    );
 
-    it('uses contract-only for a completed legacy deposit-received item', () => {
+    it('uses contract-only when no eligible deposit invoice exists', () => {
       expect(
-        deriveShortcut(contractSendRule, [{ key: 'deposit_received', state: 'COMPLETE' }]),
-      ).toEqual({ shortcutType: 'send_email', shortcutTemplateType: 'contract_cover' });
-    });
-
-    it('uses contract-only when there is no deposit checklist item', () => {
-      expect(deriveShortcut(contractSendRule, [])).toEqual({
+        deriveShortcut(contractSendRule, []),
+      ).toEqual({
+        shortcutType: 'send_email',
+        shortcutTemplateType: 'contract_cover',
+      });
+      expect(
+        deriveShortcut(contractSendRule, [{ status: 'VOID' }]),
+      ).toEqual({
         shortcutType: 'send_email',
         shortcutTemplateType: 'contract_cover',
       });

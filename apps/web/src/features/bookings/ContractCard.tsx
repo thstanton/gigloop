@@ -8,7 +8,13 @@ import { cn } from '@/lib/utils';
 import { openDocument } from '@/lib/api';
 import { toast } from '@/lib/hooks/use-toast';
 import { formatDate } from '@/lib/formatters';
-import type { BookingDetail, Contract, ContractStatus, Document } from '@/types/api';
+import type {
+  BookingDetail,
+  BuiltInTemplateType,
+  Contract,
+  ContractStatus,
+  Document,
+} from '@/types/api';
 
 function getContractDate(contract: Contract, status: ContractStatus | null): string | null {
   if (status === 'SIGNED' && contract.signedAt) return formatDate(contract.signedAt);
@@ -40,7 +46,7 @@ function getContractActions(
     onEdit: () => void;
     onPreview: () => void;
     onSend: () => void;
-    onResend: (templateType: string) => void;
+    onResend: (templateType: BuiltInTemplateType) => void;
     contractShortcutType: 'contract_cover' | 'contract_and_deposit_cover';
     onVoid: (confirmSignedVoid: boolean) => void;
     onDelete: () => void;
@@ -126,7 +132,7 @@ export interface ContractCardProps {
   onEdit: () => void;
   onPreview: () => void;
   onSend: () => void;
-  onResend: (templateType: string) => void;
+  onResend: (templateType: BuiltInTemplateType) => void;
   contractShortcutType: 'contract_cover' | 'contract_and_deposit_cover';
   onVoid: (confirmSignedVoid: boolean) => void;
   onDelete: () => void;

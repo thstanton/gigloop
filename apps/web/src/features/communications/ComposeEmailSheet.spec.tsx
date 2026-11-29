@@ -209,11 +209,34 @@ function ResendWrapper({ status }: { status: 'DRAFT' | 'SENT' | 'PAID' | 'VOID' 
 function ContractResendWrapper({
   status,
   initialTemplateType,
+  depositStatus,
 }: {
   status: 'SENT' | 'SIGNED';
   initialTemplateType?: string;
+  depositStatus?: Invoice['status'];
 }) {
   const [open, setOpen] = useState(true);
+  const invoices: Invoice[] = depositStatus
+    ? [
+        {
+          id: 'dep-1',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          status: depositStatus,
+          isDeposit: true,
+          invoiceNumber: 'INV-2026-001',
+          issueDate: '2026-01-01',
+          dueDate: null,
+          paidAt: depositStatus === 'PAID' ? '2026-01-02T00:00:00Z' : null,
+          paymentReference: null,
+          bookingId: 'b1',
+          seriesId: null,
+          billToContactId: 'c1',
+          billToContact: mockContact,
+          lineItems: [],
+        } as unknown as Invoice,
+      ]
+    : [];
   return (
     <QueryClientProvider client={makeClient()}>
       <ComposeEmailSheet
@@ -229,7 +252,7 @@ function ContractResendWrapper({
             signedAt: status === 'SIGNED' ? '2026-01-03T00:00:00Z' : null,
           },
         }}
-        invoices={[]}
+        invoices={invoices}
         checklist={[]}
         defaultPaymentTermsDays={undefined}
         open={open}
@@ -438,6 +461,26 @@ describe('ComposeEmailSheet — contract resend', () => {
 
     expect(
       await screen.findByText('This contract was already sent — sending again will resend the portal link.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^resend$/i })).toBeInTheDocument();
+  });
+
+  it('explains both resends when the combined template sends a SENT contract and deposit invoice', async () => {
+    const user = userEvent.setup();
+    render(
+      <ContractResendWrapper
+        status="SENT"
+        depositStatus="SENT"
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Contract & deposit email' }));
+
+    expect(
+      await screen.findByText(
+        'This contract was already sent — sending again will resend the portal link. This invoice was already sent — sending again will resend it.',
+      ),
     ).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /^resend$/i })).toBeInTheDocument();
   });

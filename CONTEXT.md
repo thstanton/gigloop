@@ -111,6 +111,8 @@ A Booking's "active contract" is the single Contract with `status != VOID`. `con
 
 Only one Contract per Booking may be non-VOID at any time — enforced at the application layer (voiding the existing contract is a prerequisite for creating a new one).
 
+**Resend (#1093, per ADR-0042's resend decision):** A `SENT` or `SIGNED` Contract may be resent as a fresh `Communication` containing the Portal link, not the contract document. Resending creates no Contract and does not change the existing Contract's status or content or invoke the DRAFT-only send transition. A `DRAFT` Contract is sent, not resent; a `VOID` Contract cannot be sent. The default email template follows the status: `SENT` uses the contract cover, implicitly bundling a deposit only when its invoice is `DRAFT` or `ISSUED` (#1000); `SIGNED` uses `contract_received`. The musician may change the selected template in the compose sheet.
+
 ### Contact
 A person or organisation the musician does business with. Role-agnostic — the role on any given Booking is determined by which FK references it. A Contact with associated Bookings (in any role) **or a band roster row** ([[BookingBandMember]]) cannot be deleted — countBookings sums both.
 

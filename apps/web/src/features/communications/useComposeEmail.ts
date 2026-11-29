@@ -28,7 +28,14 @@ import {
   type AttachmentState,
   type SeriesComposeTarget,
 } from './composeHelpers';
-import type { BookingDetail, ChecklistItem, Contact, Invoice, Template } from '@/types/api';
+import type {
+  BuiltInTemplateType,
+  BookingDetail,
+  ChecklistItem,
+  Contact,
+  Invoice,
+  Template,
+} from '@/types/api';
 
 interface RenderResult {
   subject: string;
@@ -45,7 +52,7 @@ interface UseComposeEmailArgs {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTemplateType?: string;
-  onAfterSend?: (templateType: string | null) => void;
+  onAfterSend?: (templateType: BuiltInTemplateType | null) => void;
   /**
    * Present ⇒ the sheet was opened to send a *series* invoice (#847). Everything owner-shaped —
    * which templates are offered, who the recipient is, and where render/send post — follows from
@@ -165,13 +172,13 @@ export function useComposeEmail({
   const invoiceForSend = getInvoiceForTemplate(selectedType, invoices, series);
   const attachmentState = getAttachmentState(selectedType, invoices, series);
   const isContractEmailResend = isContractResend(selectedType, booking.activeContract);
-  const isResend = isInvoiceResend(invoiceForSend) || isContractEmailResend;
-  let resendNote: string | null = null;
-  if (isContractEmailResend) {
-    resendNote = 'This contract was already sent — sending again will resend the portal link.';
-  } else if (isInvoiceResend(invoiceForSend)) {
-    resendNote = 'This invoice was already sent — sending again will resend it.';
-  }
+  const isInvoiceResendForSend = isInvoiceResend(invoiceForSend);
+  const isResend = isInvoiceResendForSend || isContractEmailResend;
+  const resendNotes = [
+    isContractEmailResend && 'This contract was already sent — sending again will resend the portal link.',
+    isInvoiceResendForSend && 'This invoice was already sent — sending again will resend it.',
+  ].filter(Boolean);
+  const resendNote = resendNotes.length > 0 ? resendNotes.join(' ') : null;
   // Route to invoice send endpoint for any non-void invoice template (ISSUED or DRAFT).
   const isInvoiceEmail = !!invoiceId;
   const invoiceSendBlockedReason = getInvoiceSendBlockedReason(invoiceForSend?.status);
