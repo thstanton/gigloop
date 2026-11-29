@@ -107,6 +107,87 @@ describe('useBandMutations — optimistic updates', () => {
     );
   });
 
+  it('setPackageLineup PATCHes the one-package operation with an existing booking Lineup', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'booking-lineup', id: 'lu-trio' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'booking-lineup',
+        lineupId: 'lu-trio',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends a template selection without copying its id as a booking Lineup id', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'template', id: 'lt-five' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'template',
+        lineupTemplateId: 'lt-five',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends the blank lineup choice without ids', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'new-lineup' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'new-lineup',
+      }),
+    );
+  });
+
+  it('setPackageLineup sends the decide-later choice without ids', async () => {
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'decide-later' },
+    });
+
+    await waitFor(() =>
+      expect(apiPatch).toHaveBeenCalledWith('/bookings/b1/packages/pkg-evening/lineup', {
+        kind: 'decide-later',
+      }),
+    );
+  });
+
+  it('setPackageLineup surfaces a failed switch', async () => {
+    vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
+    const { result } = setup();
+
+    result.current.setPackageLineup.mutate({
+      packageId: 'pkg-evening',
+      choice: { kind: 'decide-later' },
+    });
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Failed to switch this package lineup. Please try again.',
+          variant: 'destructive',
+        }),
+      ),
+    );
+  });
+
   it('assignChair toasts on failure', async () => {
     vi.mocked(apiPatch).mockRejectedValue(new Error('boom'));
     const { result } = setup();

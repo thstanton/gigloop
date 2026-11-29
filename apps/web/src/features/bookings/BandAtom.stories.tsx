@@ -117,8 +117,8 @@ const meta = {
     lineupTemplatesLoading: false,
     onApplyLineup: fn(),
     isApplyingLineup: false,
-    onSetLineupSegments: fn(),
-    isSettingLineupSegments: false,
+    onSetPackageLineup: fn(async () => undefined),
+    isSettingPackageLineup: false,
     onRemoveLineup: fn(),
     removingLineupId: null,
     onAddChair: fn(),
@@ -222,17 +222,16 @@ export const DecideLater: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole('region')).toHaveLength(4);
-    await expect(canvas.getAllByRole('button', { name: /: Decide later$/ })).toHaveLength(4);
+    await expect(canvas.getAllByRole('combobox', { name: /Lineup for/ })).toHaveLength(4);
     // A part needs a lineup to join, so there is nothing to add one to yet.
     await expect(canvas.queryByRole('button', { name: 'Add a part' })).not.toBeInTheDocument();
     await expect(canvas.queryByText(/still to fill/)).not.toBeInTheDocument();
 
-    // Until A6 (#1060) the selector is today's add-a-lineup dialog, scoped to this package.
-    await userEvent.click(canvas.getByRole('button', { name: 'Lineup for Evening: Decide later' }));
-    const dialog = within(await screen.findByRole('dialog'));
-    await expect(dialog.getByText('Add a lineup')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: /Evening/ })).toBeVisible();
-    await expect(dialog.queryByRole('button', { name: /Ceremony|Drinks/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Lineup for Evening' }));
+    const picker = within(await screen.findByRole('listbox'));
+    await expect(picker.getByText('Your lineups')).toBeVisible();
+    await expect(picker.getByText('My trio')).toBeVisible();
+    await expect(picker.getByText('Decide later')).toBeVisible();
   },
 };
 
@@ -262,7 +261,7 @@ export const PackagelessGig: Story = {
 
 // ── ParkedLineup · artboard 3 ────────────────────────────────────────────────
 export const ParkedLineup: Story = {
-  name: 'ParkedLineup — a lineup linked to no package sits in "Not playing anything yet"',
+  name: 'ParkedLineup — a parked lineup can be linked from a package picker',
   args: {
     lineups: [...weddingLineups, { id: 'lu-spare', label: 'Spare duo', packageIds: [] }],
     chairs: [
@@ -277,13 +276,15 @@ export const ParkedLineup: Story = {
     await expect(parked.getByText('Spare duo')).toBeVisible();
     await expect(parked.getByText('Cello')).toBeVisible();
 
-    await userEvent.click(parked.getByRole('button', { name: 'Choose what they play' }));
+    const evening = within(canvas.getByRole('region', { name: 'Evening' }));
+    await userEvent.click(evening.getByRole('combobox', { name: 'Lineup for Evening' }));
+    await userEvent.click(await screen.findByRole('option', { name: /Spare duo — not playing anything yet/ }));
     const dialog = within(await screen.findByRole('dialog'));
-    await expect(dialog.getByText('What Spare duo plays')).toBeVisible();
+    await expect(dialog.getByText('Switch Evening to Spare duo?')).toBeVisible();
 
     // Cancelling writes nothing.
-    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-    await expect(args.onSetLineupSegments).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep 5-piece' }));
+    await expect(args.onSetPackageLineup).not.toHaveBeenCalled();
   },
 };
 

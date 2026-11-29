@@ -24,8 +24,8 @@ const lineupTemplates: LineupTemplateOption[] = [
 ];
 
 const confirmedPlayers: AffectedPlayer[] = [
-  { name: 'Ana', confirmed: true, remainingPackageLabels: ['Drinks', 'Wedding breakfast'] },
-  { name: 'Ben', confirmed: true, remainingPackageLabels: ['Drinks', 'Wedding breakfast'] },
+  { id: 'm-ana', name: 'Ana', confirmed: true, remainingPackageLabels: ['Drinks', 'Wedding breakfast'], willLeaveGig: false },
+  { id: 'm-ben', name: 'Ben', confirmed: true, remainingPackageLabels: ['Drinks', 'Wedding breakfast'], willLeaveGig: false },
 ];
 
 const meta = {
@@ -37,9 +37,9 @@ const meta = {
     currentLineupLabel: '5-piece',
     bookingLineups,
     lineupTemplates,
-    affectedPlayers: confirmedPlayers,
-    onChoose: fn(),
-    onCreateNew: fn(),
+    lineupTemplatesLoading: false,
+    affectedPlayersForChoice: fn(() => confirmedPlayers),
+    onChoose: fn(async () => undefined),
     isSaving: false,
   },
 } satisfies Meta<typeof PackageLineupPicker>;
@@ -88,7 +88,9 @@ export const SwitchWarning: Story = {
 export const SwitchWarningPlayerLeaves: Story = {
   name: 'SwitchWarningPlayerLeaves — warns when a player has no other part on the gig',
   args: {
-    affectedPlayers: [{ name: 'Priya', confirmed: true, remainingPackageLabels: [] }],
+    affectedPlayersForChoice: fn(() => [
+      { id: 'm-priya', name: 'Priya', confirmed: true, remainingPackageLabels: [], willLeaveGig: true },
+    ]),
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -107,7 +109,7 @@ export const DecideLater: Story = {
   args: {
     currentLineupId: 'lu-evening',
     currentLineupLabel: '5-piece',
-    affectedPlayers: [],
+    affectedPlayersForChoice: fn(() => []),
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

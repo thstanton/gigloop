@@ -1,7 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { BookingsRepository, type BookingDetailRow, type LineupSelection } from './bookings.repository';
+import {
+  BookingsRepository,
+  type BookingDetailRow,
+  type LineupSelection,
+  type PackageLineupSelection,
+} from './bookings.repository';
 import { ContractRepository } from './contract.repository';
 import { INITIAL_BAND_MEMBER_STATUS } from './band-member-status';
 import { MusicFormConfigRepository } from './music-form-config.repository';
@@ -22,6 +27,7 @@ import { AssignChairDto } from './dto/assign-chair.dto';
 import { UpdateBandMemberDto } from './dto/update-band-member.dto';
 import { ApplyLineupTemplateDto } from './dto/apply-lineup-template.dto';
 import { UpdateLineupSegmentsDto } from './dto/update-lineup-segments.dto';
+import { SetPackageLineupDto } from './dto/set-package-lineup.dto';
 import { UpsertMusicFormConfigDto } from './dto/upsert-music-form-config.dto';
 import { MailService } from '../mail/mail.service';
 import { substituteTiptapVariables } from '../mail/tiptap-substitute';
@@ -669,6 +675,32 @@ export class BookingsService {
     if (!lineup) throw new NotFoundException('Lineup not found');
     await this.assertPackagesBelongToBooking(userId, bookingId, dto.packageIds);
     const booking = await this.repo.setLineupSegments(userId, bookingId, lineupId, dto.packageIds);
+    return this.mapBooking(booking!);
+  }
+
+  async setPackageLineup(userId: string, bookingId: string, packageId: string, dto: SetPackageLineupDto) {
+    await this.assertOwnership(userId, bookingId);
+    const pkg = await this.repo.findBookingPackage(userId, bookingId, packageId);
+    if (!pkg) throw new NotFoundException('Package not found');
+
+    let selection: PackageLineupSelection;
+    if (dto.kind === 'booking-lineup') {
+      const lineup = await this.repo.findLineup(userId, bookingId, dto.lineupId!);
+      if (!lineup) throw new NotFoundException('Lineup not found');
+      selection = { kind: 'booking-lineup', lineupId: lineup.id };
+    } else if (dto.kind === 'template') {
+      const lineup = await this.lineups.findOne(userId, dto.lineupTemplateId!);
+      if (!lineup) throw new NotFoundException('Lineup template not found');
+      selection = {
+        kind: 'template',
+        lineup: { label: lineup.label, slots: lineup.slots.map((slot) => ({ role: slot.role, order: slot.order })) },
+      };
+    } else {
+      selection = { kind: dto.kind };
+    }
+
+    const booking = await this.repo.setPackageLineup(userId, bookingId, packageId, selection);
+    await this.reeval.onBandRosterChanged(userId, bookingId);
     return this.mapBooking(booking!);
   }
 

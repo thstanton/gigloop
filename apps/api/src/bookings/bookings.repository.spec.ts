@@ -1546,6 +1546,7 @@ describe('BookingsRepository', () => {
   // #987 journey ④'s own primitive — "What they play…" on the Lineups card.
   describe('setLineupSegments', () => {
     beforeEach(() => {
+      prisma.lineup.findMany.mockResolvedValue([]);
       prisma.lineupPackage.deleteMany.mockResolvedValue({ count: 1 });
       prisma.lineupPackage.createMany.mockResolvedValue({ count: 1 });
       prisma.booking.findFirst.mockResolvedValue({ id: 'b1' });
@@ -1553,14 +1554,14 @@ describe('BookingsRepository', () => {
 
     it('replaces the Lineup\'s whole link set', async () => {
       await repo.setLineupSegments('u1', 'b1', 'lu1', ['reception']);
-      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({ where: { lineupId: 'lu1' } });
+      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', lineupId: 'lu1' } });
       expect(prisma.lineupPackage.createMany).toHaveBeenCalledWith({
         data: [{ userId: 'u1', lineupId: 'lu1', packageId: 'reception' }],
       });
     });
 
-    // AC 3: unlinking a segment leaves the Lineup's chairs and their other segments untouched.
-    it('never touches chairs, members, or any other Lineup', async () => {
+    // A segment claim changes links only: no Lineup's chairs, members, or confirmations are changed.
+    it('never touches chairs or members', async () => {
       await repo.setLineupSegments('u1', 'b1', 'lu1', ['reception']);
       expect(prisma.bookingBandChair.deleteMany).not.toHaveBeenCalled();
       expect(prisma.bookingBandChair.update).not.toHaveBeenCalled();
@@ -1574,6 +1575,114 @@ describe('BookingsRepository', () => {
       expect(prisma.lineupPackage.createMany).toHaveBeenCalledWith({ data: [] });
       expect(prisma.lineup.deleteMany).not.toHaveBeenCalled();
       expect(prisma.lineup.delete).not.toHaveBeenCalled();
+    });
+
+    it('unlinks claimed packages from other Lineups in the same transaction', async () => {
+      prisma.lineup.findMany.mockResolvedValue([{ id: 'lu2', _count: { packages: 2 } }]);
+
+      await repo.setLineupSegments('u1', 'b1', 'lu1', ['drinks']);
+
+      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', lineupId: { in: ['lu2'] }, packageId: { in: ['drinks'] } },
+      });
+      expect(prisma.lineupPackage.createMany).toHaveBeenCalledWith({
+        data: [{ userId: 'u1', lineupId: 'lu1', packageId: 'drinks' }],
+      });
+      expect(prisma.$transaction.mock.calls[0][1]).toEqual({ isolationLevel: 'Serializable' });
+    });
+
+    it('leaves a displaced Lineup and its chairs intact when its last package link is removed', async () => {
+      prisma.lineup.findMany.mockResolvedValue([{ id: 'lu2', _count: { packages: 1 } }]);
+
+      await repo.setLineupSegments('u1', 'b1', 'lu1', ['drinks']);
+
+      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', lineupId: { in: ['lu2'] }, packageId: { in: ['drinks'] } },
+      });
+      expect(prisma.lineup.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.bookingBandChair.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setPackageLineup', () => {
+    beforeEach(() => {
+      prisma.lineup.findMany.mockResolvedValue([{ id: 'oldLu', _count: { packages: 1 } }]);
+      prisma.lineupPackage.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.lineupPackage.create.mockResolvedValue({});
+      prisma.lineup.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.lineup.create.mockResolvedValue({ id: 'newLu' });
+      prisma.bookingBandChair.createMany.mockResolvedValue({ count: 2 });
+      prisma.booking.findFirst.mockResolvedValue({ id: 'b1' });
+    });
+
+    it('links an existing booking Lineup and removes the previous one in one serializable operation', async () => {
+      await repo.setPackageLineup('u1', 'b1', 'drinks', { kind: 'booking-lineup', lineupId: 'trio' });
+
+      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', lineupId: { in: ['oldLu'] }, packageId: 'drinks' },
+      });
+      expect(prisma.lineupPackage.create).toHaveBeenCalledWith({
+        data: { userId: 'u1', lineupId: 'trio', packageId: 'drinks' },
+      });
+      expect(prisma.lineup.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', bookingId: 'b1', id: { in: ['oldLu'] } },
+      });
+      expect(prisma.$transaction.mock.calls[0][1]).toEqual({ isolationLevel: 'Serializable' });
+    });
+
+    it('applies a template as a new booking-owned Lineup with its parts', async () => {
+      await repo.setPackageLineup('u1', 'b1', 'drinks', {
+        kind: 'template',
+        lineup: { label: 'My trio', slots: [{ role: 'Keys', order: 1 }, { role: 'Bass', order: 2 }] },
+      });
+
+      expect(prisma.lineup.create).toHaveBeenCalledWith({
+        data: { userId: 'u1', bookingId: 'b1', label: 'My trio' },
+        select: { id: true },
+      });
+      expect(prisma.lineupPackage.create).toHaveBeenCalledWith({
+        data: { userId: 'u1', lineupId: 'newLu', packageId: 'drinks' },
+      });
+      expect(prisma.bookingBandChair.createMany).toHaveBeenCalledWith({
+        data: [
+          { userId: 'u1', bookingId: 'b1', lineupId: 'newLu', order: 1, role: 'Keys' },
+          { userId: 'u1', bookingId: 'b1', lineupId: 'newLu', order: 2, role: 'Bass' },
+        ],
+      });
+    });
+
+    it('creates an empty booking-owned Lineup for “New lineup for this gig”', async () => {
+      await repo.setPackageLineup('u1', 'b1', 'drinks', { kind: 'new-lineup' });
+
+      expect(prisma.lineup.create).toHaveBeenCalledWith({
+        data: { userId: 'u1', bookingId: 'b1', label: null },
+        select: { id: true },
+      });
+      expect(prisma.lineupPackage.create).toHaveBeenCalledWith({
+        data: { userId: 'u1', lineupId: 'newLu', packageId: 'drinks' },
+      });
+      expect(prisma.bookingBandChair.createMany).not.toHaveBeenCalled();
+    });
+
+    it('removes the current Lineup when “Decide later” leaves it with no packages', async () => {
+      await repo.setPackageLineup('u1', 'b1', 'drinks', { kind: 'decide-later' });
+
+      expect(prisma.lineupPackage.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', lineupId: { in: ['oldLu'] }, packageId: 'drinks' },
+      });
+      expect(prisma.lineup.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', bookingId: 'b1', id: { in: ['oldLu'] } },
+      });
+      expect(prisma.lineup.create).not.toHaveBeenCalled();
+    });
+
+    it('keeps the old Lineup and its parts when it still plays another package', async () => {
+      prisma.lineup.findMany.mockResolvedValue([{ id: 'oldLu', _count: { packages: 2 } }]);
+
+      await repo.setPackageLineup('u1', 'b1', 'drinks', { kind: 'decide-later' });
+
+      expect(prisma.lineup.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.bookingBandChair.deleteMany).not.toHaveBeenCalled();
     });
   });
 

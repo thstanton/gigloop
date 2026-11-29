@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiPatch, apiPost } from '@/lib/api';
 import { toast } from '@/lib/hooks/use-toast';
 import type { BookingBandMemberStatus, BookingDetail } from '@/types/api';
+import type { PackageLineupChoice } from './lineupPickerData';
 
 // Band members v1 (#879, ADR-0072 §2/§3/§5, #884/#885; re-pointed by ADR-0081). Mirrors
 // useItineraryMutations: the shell that drives the Band atom (BandSheet) owns these mutations; the
@@ -49,13 +50,15 @@ export function useBandMutations(bookingId: string) {
     onError: () => toast({ title: 'Failed to apply lineup. Please try again.', variant: 'destructive' }),
   });
 
-  // #987 journey ④ — "What they play…". Sets the whole segment set; the band keeps its parts, its
-  // people and their confirmations either way.
-  const setLineupSegments = useMutation({
-    mutationFn: ({ lineupId, packageIds }: { lineupId: string; packageIds: string[] }) =>
-      apiPatch(`/bookings/${bookingId}/lineups/${lineupId}`, { packageIds }),
+  const setPackageLineup = useMutation({
+    mutationFn: ({ packageId, choice }: { packageId: string; choice: PackageLineupChoice }) =>
+      apiPatch(`/bookings/${bookingId}/packages/${packageId}/lineup`, {
+        kind: choice.kind,
+        ...(choice.kind === 'booking-lineup' ? { lineupId: choice.id } : {}),
+        ...(choice.kind === 'template' ? { lineupTemplateId: choice.id } : {}),
+      }),
     onSuccess: invalidateBooking,
-    onError: () => toast({ title: 'Failed to update what this band plays. Please try again.', variant: 'destructive' }),
+    onError: () => toast({ title: 'Failed to switch this package lineup. Please try again.', variant: 'destructive' }),
   });
 
   const removeLineup = useMutation({
@@ -115,7 +118,7 @@ export function useBandMutations(bookingId: string) {
 
   return {
     applyLineup,
-    setLineupSegments,
+    setPackageLineup,
     removeLineup,
     addChair,
     removeChair,

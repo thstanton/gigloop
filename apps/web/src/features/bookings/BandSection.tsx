@@ -23,7 +23,7 @@ export function BandSection({
 
   const {
     applyLineup,
-    setLineupSegments,
+    setPackageLineup,
     removeLineup,
     addChair,
     removeChair,
@@ -43,10 +43,10 @@ export function BandSection({
           instrumentVocabulary={instrumentVocabulary}
           lineupTemplates={lineupTemplates}
           lineupTemplatesLoading={lineupTemplatesLoading}
+          onSetPackageLineup={(packageId, choice) => setPackageLineup.mutateAsync({ packageId, choice })}
+          isSettingPackageLineup={setPackageLineup.isPending}
           onApplyLineup={(lineupTemplateId, packageIds) => applyLineup.mutate({ lineupTemplateId, packageIds })}
           isApplyingLineup={applyLineup.isPending}
-          onSetLineupSegments={(lineupId, packageIds) => setLineupSegments.mutate({ lineupId, packageIds })}
-          isSettingLineupSegments={setLineupSegments.isPending}
           onRemoveLineup={(lineupId) => removeLineup.mutate(lineupId)}
           removingLineupId={removeLineup.isPending ? (removeLineup.variables ?? null) : null}
           onAddChair={(role, lineupId) => addChair.mutate({ role, lineupId })}

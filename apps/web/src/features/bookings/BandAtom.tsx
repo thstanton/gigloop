@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { AddLineupDialog } from './AddLineupDialog';
 import { BandBlock } from './BandBlock';
-import { LineupSegmentsDialog } from './LineupSegmentsDialog';
+import { PackageLineupPicker } from './PackageLineupPicker';
 import { bandBlocks, type BandBlock as BandBlockData } from './bandParts';
+import { affectedPlayersForPackageChoice, lineupPickerOptions } from './lineupPickerData';
 import type {
   BookingBandChair,
   BookingBandMember,
@@ -12,6 +13,7 @@ import type {
   LineupTemplate,
   PerformanceSet,
 } from '@/types/api';
+import type { PackageLineupChoice } from './lineupPickerData';
 
 // The Band atom, rebuilt by #1059 on ADR-0084 §2: **structure only** — who fills which part of the
 // day. One block per package in itinerary order (BandBlock), each with its lineup and parts. The
@@ -19,8 +21,8 @@ import type {
 // and no invitation, answer, fee, send or portal control belongs here.
 //
 // Presentational: no fetch, no mutation — the host (BandSheet, BandSection) wires every action via
-// a callback. Until A6 (#1060) a block's lineup selector reuses today's add-a-lineup dialog, scoped
-// to that block's package, and a parked lineup's "Choose what they play" opens the segments dialog.
+// a callback. Package blocks choose one booking-owned Lineup, apply a template or decide later;
+// package-less bookings retain the whole-gig template flow.
 
 interface BandAtomProps {
   lineups: BookingLineup[];
@@ -35,10 +37,10 @@ interface BandAtomProps {
   instrumentVocabulary: string[];
   lineupTemplates: LineupTemplate[];
   lineupTemplatesLoading: boolean;
+  onSetPackageLineup: (packageId: string, choice: PackageLineupChoice) => Promise<unknown>;
+  isSettingPackageLineup: boolean;
   onApplyLineup: (lineupTemplateId: string, packageIds: string[]) => void;
   isApplyingLineup: boolean;
-  onSetLineupSegments: (lineupId: string, packageIds: string[]) => void;
-  isSettingLineupSegments: boolean;
   onRemoveLineup: (lineupId: string) => void;
   removingLineupId: string | null;
   onAddChair: (role: string, lineupId: string | null) => void;
@@ -58,10 +60,10 @@ export function BandAtom({
   instrumentVocabulary,
   lineupTemplates,
   lineupTemplatesLoading,
+  onSetPackageLineup,
+  isSettingPackageLineup,
   onApplyLineup,
   isApplyingLineup,
-  onSetLineupSegments,
-  isSettingLineupSegments,
   onRemoveLineup,
   removingLineupId,
   onAddChair,
@@ -71,43 +73,68 @@ export function BandAtom({
   assigningChairId,
 }: BandAtomProps) {
   const [choosingLineupFor, setChoosingLineupFor] = useState<BandBlockData | null>(null);
-  const [choosingPlaysFor, setChoosingPlaysFor] = useState<string | null>(null);
 
   const blocks = bandBlocks(packages, sets, lineups, chairs);
-  const playsLineup = lineups.find((l) => l.id === choosingPlaysFor) ?? null;
-
-  // Scoped to the block: a package block offers only its own package, so the dialog's "what do they
-  // play" step has one answer and its displacement warning speaks only about this package.
-  const scopedPackages = choosingLineupFor?.packageId
-    ? packages.filter((p) => p.id === choosingLineupFor.packageId)
-    : [];
+  const bookingLineupOptions = lineupPickerOptions(lineups, packages, chairs);
+  const templateOptions = lineupTemplates.map((template) => ({
+    id: template.id,
+    label: template.label,
+    roles: template.slots.map((slot) => slot.role).join(', '),
+  }));
 
   return (
     <div className="space-y-3.5">
-      {blocks.map((block) => (
-        <BandBlock
-          key={block.key}
-          block={block}
-          members={members}
-          venue={venue}
-          instrumentVocabulary={instrumentVocabulary}
-          onChooseLineup={() => setChoosingLineupFor(block)}
-          onChoosePlays={setChoosingPlaysFor}
-          onRemoveLineup={onRemoveLineup}
-          removingLineupId={removingLineupId}
-          onAddPart={onAddChair}
-          isAddingPart={isAddingChair}
-          onAssignChair={onAssignChair}
-          assigningChairId={assigningChairId}
-          onRemoveChair={onRemoveChair}
-        />
-      ))}
+      {blocks.map((block) => {
+        const packageId = block.packageId;
+        const lineupPicker =
+          block.kind === 'package' && packageId ? (
+            <PackageLineupPicker
+              packageLabel={block.title}
+              currentLineupId={block.lineup?.id ?? null}
+              currentLineupLabel={block.lineupName ?? 'Decide later'}
+              bookingLineups={bookingLineupOptions}
+              lineupTemplates={templateOptions}
+              lineupTemplatesLoading={lineupTemplatesLoading}
+              affectedPlayersForChoice={(choice) =>
+                affectedPlayersForPackageChoice(
+                  packageId,
+                  choice,
+                  lineups,
+                  chairs,
+                  members,
+                  packages,
+                )
+              }
+              onChoose={(choice) => onSetPackageLineup(packageId, choice)}
+              isSaving={isSettingPackageLineup}
+            />
+          ) : null;
+
+        return (
+          <BandBlock
+            key={block.key}
+            block={block}
+            lineupPicker={lineupPicker}
+            members={members}
+            venue={venue}
+            instrumentVocabulary={instrumentVocabulary}
+            onChooseLineup={() => setChoosingLineupFor(block)}
+            onRemoveLineup={onRemoveLineup}
+            removingLineupId={removingLineupId}
+            onAddPart={onAddChair}
+            isAddingPart={isAddingChair}
+            onAssignChair={onAssignChair}
+            assigningChairId={assigningChairId}
+            onRemoveChair={onRemoveChair}
+          />
+        );
+      })}
 
       {choosingLineupFor && (
         <AddLineupDialog
           lineupTemplates={lineupTemplates}
           lineupTemplatesLoading={lineupTemplatesLoading}
-          packages={scopedPackages}
+          packages={[]}
           lineups={lineups}
           chairs={chairs}
           members={members}
@@ -117,17 +144,6 @@ export function BandAtom({
         />
       )}
 
-      {playsLineup && (
-        <LineupSegmentsDialog
-          lineup={playsLineup}
-          chairs={chairs}
-          members={members}
-          packages={packages}
-          onSave={(packageIds) => { onSetLineupSegments(playsLineup.id, packageIds); setChoosingPlaysFor(null); }}
-          isSaving={isSettingLineupSegments}
-          onClose={() => setChoosingPlaysFor(null)}
-        />
-      )}
     </div>
   );
 }

@@ -33,6 +33,7 @@ type MockRepo = {
   updatePackage: jest.Mock;
   removePackage: jest.Mock;
   applyLineupTemplate: jest.Mock;
+  setPackageLineup: jest.Mock;
   findChair: jest.Mock;
   findLineup: jest.Mock;
   setLineupSegments: jest.Mock;
@@ -109,6 +110,7 @@ function makeRepo(): MockRepo {
     updatePackage: jest.fn(),
     removePackage: jest.fn(),
     applyLineupTemplate: jest.fn(),
+    setPackageLineup: jest.fn(),
     findChair: jest.fn(),
     findLineup: jest.fn(),
     setLineupSegments: jest.fn(),
@@ -1245,6 +1247,73 @@ describe('BookingsService', () => {
         service.setLineupSegments('u1', 'b1', 'lu1', { packageIds: ['bad-pkg'] }),
       ).rejects.toThrow(NotFoundException);
       expect(repo.setLineupSegments).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setPackageLineup', () => {
+    const rawBooking = { ...booking, musicFormConfig: null, musicFormResponse: null, packages: [] };
+
+    beforeEach(() => {
+      repo.findBookingPackage.mockResolvedValue({ id: 'pkg1', label: 'Drinks', icon: 'music', order: 1 });
+      repo.setPackageLineup.mockResolvedValue(rawBooking);
+    });
+
+    it('links an existing booking-owned Lineup after proving package and Lineup ownership', async () => {
+      repo.findLineup.mockResolvedValue({ id: 'lu2', bookingId: 'b1', label: 'Trio' });
+
+      await service.setPackageLineup('u1', 'b1', 'pkg1', {
+        kind: 'booking-lineup',
+        lineupId: 'lu2',
+      });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', {
+        kind: 'booking-lineup',
+        lineupId: 'lu2',
+      });
+      expect(evaluator.onBandRosterChanged).toHaveBeenCalledWith('u1', 'b1');
+    });
+
+    it('copies a saved template into the one-package operation', async () => {
+      lineups.findOne.mockResolvedValue({
+        id: 'lt1',
+        label: 'My trio',
+        slots: [{ role: 'Keys', order: 1 }, { role: 'Bass', order: 2 }],
+      });
+
+      await service.setPackageLineup('u1', 'b1', 'pkg1', {
+        kind: 'template',
+        lineupTemplateId: 'lt1',
+      });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', {
+        kind: 'template',
+        lineup: { label: 'My trio', slots: [{ role: 'Keys', order: 1 }, { role: 'Bass', order: 2 }] },
+      });
+    });
+
+    it('forwards “Decide later” and re-evaluates the booking checklist', async () => {
+      await service.setPackageLineup('u1', 'b1', 'pkg1', { kind: 'decide-later' });
+
+      expect(repo.setPackageLineup).toHaveBeenCalledWith('u1', 'b1', 'pkg1', { kind: 'decide-later' });
+      expect(evaluator.onBandRosterChanged).toHaveBeenCalledWith('u1', 'b1');
+    });
+
+    it('does not write when the package is not on this booking', async () => {
+      repo.findBookingPackage.mockResolvedValue(null);
+
+      await expect(
+        service.setPackageLineup('u1', 'b1', 'foreign', { kind: 'decide-later' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(repo.setPackageLineup).not.toHaveBeenCalled();
+    });
+
+    it('does not write when the chosen booking-owned Lineup is not on this booking', async () => {
+      repo.findLineup.mockResolvedValue(null);
+
+      await expect(
+        service.setPackageLineup('u1', 'b1', 'pkg1', { kind: 'booking-lineup', lineupId: 'foreign' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(repo.setPackageLineup).not.toHaveBeenCalled();
     });
   });
 

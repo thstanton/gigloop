@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { GhostButton } from '@/components/common/GhostButton';
 import { RowActions } from '@/components/common/RowActions';
@@ -20,13 +20,12 @@ import type { BookingBandChair, BookingBandMember, Contact } from '@/types/api';
 
 interface BandBlockProps {
   block: BandBlockData;
+  lineupPicker: ReactNode;
   members: BookingBandMember[];
   venue: Contact | null;
   instrumentVocabulary: string[];
-  /** The lineup selector. Until A6 (#1060) this opens today's add-a-lineup dialog for the block. */
+  /** The package-owned selector. The package-less booking keeps its template apply flow. */
   onChooseLineup: () => void;
-  /** A parked lineup's action: opens "what they play". */
-  onChoosePlays: (lineupId: string) => void;
   onRemoveLineup: (lineupId: string) => void;
   removingLineupId: string | null;
   onAddPart: (role: string, lineupId: string | null) => void;
@@ -116,13 +115,40 @@ function AddPart({
   );
 }
 
+function LineupControl({
+  block,
+  lineupPicker,
+  onChooseLineup,
+}: {
+  block: BandBlockData;
+  lineupPicker: ReactNode;
+  onChooseLineup: () => void;
+}) {
+  if (block.kind === 'parked') {
+    return <span className="text-base font-semibold text-foreground">{block.lineupName}</span>;
+  }
+  if (block.kind === 'package') return lineupPicker;
+
+  return (
+    <button
+      type="button"
+      onClick={onChooseLineup}
+      aria-label={`Lineup for ${block.title}: ${block.lineupName ?? 'Decide later'}`}
+      className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-input bg-background pl-3 pr-2.5 text-sm font-semibold text-foreground hover:bg-accent"
+    >
+      {block.lineupName ?? 'Decide later'}
+      <ChevronDown size={14} aria-hidden="true" className="text-muted" />
+    </button>
+  );
+}
+
 export function BandBlock({
   block,
+  lineupPicker,
   members,
   venue,
   instrumentVocabulary,
   onChooseLineup,
-  onChoosePlays,
   onRemoveLineup,
   removingLineupId,
   onAddPart,
@@ -169,26 +195,7 @@ export function BandBlock({
       </div>
 
       <div className="my-1.5 flex flex-wrap items-center gap-2">
-        {block.kind === 'parked' ? (
-          <>
-            <span className="text-base font-semibold text-foreground">{lineupName}</span>
-            {lineup && (
-              <GhostButton variant="primary" onClick={() => onChoosePlays(lineup.id)}>
-                Choose what they play
-              </GhostButton>
-            )}
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={onChooseLineup}
-            aria-label={`Lineup for ${block.title}: ${lineupName ?? 'Decide later'}`}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-input bg-background pl-3 pr-2.5 text-sm font-semibold text-foreground hover:bg-accent"
-          >
-            {lineupName ?? 'Decide later'}
-            <ChevronDown size={14} aria-hidden="true" className="text-muted" />
-          </button>
-        )}
+        <LineupControl block={block} lineupPicker={lineupPicker} onChooseLineup={onChooseLineup} />
         {alsoPlays.length > 0 && <Badge variant="outline">also plays {alsoPlays.join(' and ')}</Badge>}
         {toFill > 0 && (
           <span className="text-sm font-semibold text-warning">{toFill} still to fill</span>
