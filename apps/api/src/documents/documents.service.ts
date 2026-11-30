@@ -22,6 +22,7 @@ import {
 import { buildRosterView } from '../portal/band-portal-fields';
 import { bandPortalVenueSelect, bandPortalChairSelect, bandPortalLineupSelect } from '../portal/band-portal.repository';
 import { setSelect, packageSelect } from '../bookings/bookings.repository';
+import type { BandMemberStatus } from '../bookings/band-member-status';
 
 // Resolve pdfmake relative to this file so font paths work correctly
 // regardless of where the process was started from.
@@ -506,13 +507,18 @@ export class DocumentsService {
       venue: booking.venue,
       sets: booking.sets,
       packages: booking.packages,
-      lineups: booking.lineups.map((lineup) => ({ id: lineup.id, packageIds: lineup.packages.map((p) => p.packageId) })),
+      lineups: booking.lineups.map((lineup) => ({
+        id: lineup.id,
+        label: lineup.label,
+        packageIds: lineup.packages.map((p) => p.packageId),
+      })),
       chairs: booking.bandChairs.map((chair) => ({
         id: chair.id,
         role: chair.role,
         lineupId: chair.lineupId,
         memberId: chair.memberId,
         memberName: chair.member?.contact.name ?? null,
+        memberStatus: chair.member ? (chair.member.status as BandMemberStatus) : null,
       })),
     });
 

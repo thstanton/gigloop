@@ -7,7 +7,8 @@ const meta = {
   component: BandResponseBar,
   tags: ['ai-generated'],
   args: {
-    status: 'INVITED',
+    responseMessage: 'Are you in for this gig?',
+    canRespond: true,
     onConfirm: fn(),
     onDecline: fn(),
     pendingResponse: null,
@@ -41,7 +42,7 @@ export const Confirming: Story = {
 };
 
 export const Confirmed: Story = {
-  args: { status: 'CONFIRMED' },
+  args: { responseMessage: "You've confirmed you're playing this gig.", canRespond: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("You've confirmed you're playing this gig.")).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
@@ -50,7 +51,7 @@ export const Confirmed: Story = {
 };
 
 export const Declined: Story = {
-  args: { status: 'DECLINED' },
+  args: { responseMessage: "You've declined this gig.", canRespond: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("You've declined this gig.")).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();

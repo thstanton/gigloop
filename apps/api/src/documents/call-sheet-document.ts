@@ -94,7 +94,7 @@ function buildCallTimeTable(segments: BandPortalSegment[], chairs: BandPortalRos
       { text: chair.role, font: 'Commissioner', fontSize: 10 },
       chair.memberName
         ? { text: chair.memberName, font: 'Commissioner', fontSize: 10 }
-        : { text: 'Vacant', font: 'Commissioner', fontSize: 10, italics: true, color: '#9ca3af' },
+        : { text: 'tbc', font: 'Commissioner', fontSize: 10, italics: true, color: '#9ca3af' },
       ...timeCells,
     ];
   });

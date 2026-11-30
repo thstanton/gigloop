@@ -3,12 +3,18 @@ import { PortalLayout } from '../../layouts/PortalLayout';
 import { usePortalTheme } from './usePortalTheme';
 import { BandResponseBar, type BandResponseValue } from './BandResponseBar';
 import { PreviewBanner } from '../../pages/portal/PreviewBanner';
+import { lineupSizeName } from '../bookings/bandParts';
 import { Card } from '@/components/common/Card';
 import { LabelValue } from '@/components/common/LabelValue';
-import { Badge } from '@/components/ui/badge';
 import { PACKAGE_ICON_MAP, LOGISTICS_FIELD_LABELS } from '@/lib/constants';
 import { getBandCallSheetUrl } from '@/lib/portalApi';
-import type { BandPortalData, BandPortalRosterChair, BandPortalRosterView, BandPortalSelfView } from '@/types/api';
+import type {
+  BandPortalData,
+  BandPortalRosterChair,
+  BandPortalRosterLineup,
+  BandPortalRosterView,
+  BandPortalSelfView,
+} from '@/types/api';
 
 function logisticsLabel(key: string): string {
   return (LOGISTICS_FIELD_LABELS as Record<string, string>)[key] ?? key;
@@ -118,17 +124,20 @@ function RunningOrder({ roster }: { roster: BandPortalRosterView }) {
 }
 
 function ChairRow({ chair, isOwn }: { chair: BandPortalRosterChair; isOwn: boolean }) {
+  const isTbc = !isOwn && !chair.memberName;
+  const displayName = isOwn ? 'You' : chair.memberName || 'tbc';
+
   return (
     <div
       className={`flex items-start justify-between gap-4 px-4 py-3 ${isOwn ? 'bg-primary/5' : ''}`}
       data-testid={isOwn ? 'own-chair-row' : undefined}
     >
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <Badge variant="outline">{chair.role}</Badge>
-          {isOwn && <Badge>You</Badge>}
-        </div>
-        <p className="mt-1 text-base text-foreground">{chair.memberName ?? 'Vacant'}</p>
+        <p className="text-base">
+          <span className="text-muted">{chair.role}</span>
+          <span className="text-muted"> · </span>
+          <span className={isTbc ? 'italic text-muted' : 'text-foreground'}>{displayName}</span>
+        </p>
       </div>
       {chair.callTimes.length > 0 && (
         <div className="text-right text-base text-muted flex-shrink-0">
@@ -143,24 +152,58 @@ function ChairRow({ chair, isOwn }: { chair: BandPortalRosterChair; isOwn: boole
 
 function Roster({ roster, self }: { roster: BandPortalRosterView; self: BandPortalSelfView }) {
   if (roster.chairs.length === 0) return null;
+  const chairById = new Map(roster.chairs.map((chair) => [chair.id, chair] as const));
   return (
-    <Card title="Band" className="mb-4">
-      <div className="divide-y divide-border -mx-4">
-        {roster.chairs.map((chair) => (
-          <ChairRow key={chair.id} chair={chair} isOwn={self.ownChairIds.includes(chair.id)} />
-        ))}
-      </div>
+    <Card title="Who's playing" className="mb-4">
+      {roster.lineups.map((lineup) => (
+        <RosterLineup
+          key={lineup.id}
+          lineup={lineup}
+          chairById={chairById}
+          ownChairIds={self.ownChairIds}
+        />
+      ))}
+      <p className="mt-3 text-base italic text-muted">Names appear once each player has confirmed.</p>
     </Card>
   );
 }
 
+function RosterLineup({
+  lineup,
+  chairById,
+  ownChairIds,
+}: {
+  lineup: BandPortalRosterLineup;
+  chairById: Map<string, BandPortalRosterChair>;
+  ownChairIds: string[];
+}) {
+  const chairs = lineup.chairIds
+    .map((chairId) => chairById.get(chairId))
+    .filter((chair): chair is BandPortalRosterChair => chair !== undefined);
+  if (chairs.length === 0) return null;
+
+  const packageHeading = lineup.packageLabels.length > 0 ? lineup.packageLabels.join(' & ') : 'The gig';
+  const name = lineup.label ?? lineupSizeName(chairs.length);
+
+  return (
+    <section className="mb-3 last:mb-0">
+      <h3 className="mb-1 px-4 text-base font-medium text-foreground">
+        {packageHeading} · {name}
+      </h3>
+      <div className="divide-y divide-border -mx-4">
+        {chairs.map((chair) => (
+          <ChairRow key={chair.id} chair={chair} isOwn={ownChairIds.includes(chair.id)} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function YourDetails({ self }: { self: BandPortalSelfView }) {
+  if (self.sessionFee == null) return null;
   return (
     <Card title="Your details" className="mb-4">
-      <LabelValue label="Status">
-        <Badge variant="outline">{self.status}</Badge>
-      </LabelValue>
-      {self.sessionFee != null && <LabelValue label="Your fee">£{self.sessionFee}</LabelValue>}
+      <LabelValue label="Your fee">£{self.sessionFee}</LabelValue>
     </Card>
   );
 }
@@ -212,9 +255,9 @@ function CancelledBanner({ theme }: { theme: ReturnType<typeof usePortalTheme> }
   );
 }
 
-// The dep's own name never appears directly on `self` (ADR-0073 §2 keeps `self` to status/fee/
-// ownChairIds) — it's read back off the roster row(s) `ownChairIds` points at, the same source the
-// "You" highlighting already uses. Only used for the admin preview banner's "this is what X sees".
+// The dep's own name never appears directly on `self`; it's read back off a confirmed roster row
+// referenced by `ownChairIds`, the same source the "You" label uses. If the viewer has not confirmed,
+// the name is withheld and the admin preview uses its generic "your player" fallback.
 function ownMemberName(roster: BandPortalRosterView, self: BandPortalSelfView): string {
   const ownChair = roster.chairs.find((chair) => self.ownChairIds.includes(chair.id));
   return ownChair?.memberName ?? '';
@@ -243,14 +286,17 @@ export function BandGigSheet({
 }: BandGigSheetProps) {
   // Keeps the hero/greeting text consistent with the client portal's own brand-driven palette
   // (ADR-0073's "do not fork the client portal's shell"); the body Cards below deliberately use the
-  // app's standard Card/Badge/LabelValue primitives instead — a gig sheet reads as a working
+  // app's standard Card/LabelValue primitives instead — a gig sheet reads as a working
   // document, not a marketing surface.
   const theme = usePortalTheme(data.branding.portalTheme);
 
   return (
     <>
       {isPreview && !data.cancelled && (
-        <PreviewBanner customerName={ownMemberName(data.roster, data.self)} backHref={previewFrom} />
+        <PreviewBanner
+          customerName={ownMemberName(data.roster, data.self) || 'your player'}
+          backHref={previewFrom}
+        />
       )}
       <PortalLayout profile={data.branding} wide>
         {data.cancelled ? (
@@ -272,7 +318,8 @@ export function BandGigSheet({
               </div>
             </div>
             <BandResponseBar
-              status={data.self.status}
+              responseMessage={data.self.responseMessage}
+              canRespond={data.self.canRespond}
               onConfirm={onConfirm}
               onDecline={onDecline}
               pendingResponse={pendingResponse}

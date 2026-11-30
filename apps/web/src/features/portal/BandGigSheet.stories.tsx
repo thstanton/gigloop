@@ -2,7 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import { BandGigSheet } from './BandGigSheet';
-import type { BandPortalData } from '@/types/api';
+import type { BandPortalData, BandPortalRosterLineup } from '@/types/api';
+
+type ActiveBandPortalData = Extract<BandPortalData, { cancelled: false }>;
 
 const BRANDING: BandPortalData['branding'] = {
   businessName: 'The Aurora Quartet',
@@ -14,7 +16,16 @@ const BRANDING: BandPortalData['branding'] = {
   phone: '07700 900123',
 };
 
-const ACTIVE_DATA: BandPortalData = {
+const TRIO_LINEUP = {
+  id: 'lineup-trio',
+  label: 'Trio',
+  packageLabels: ['Drinks Reception', 'Evening Party'],
+  chairIds: ['chair-sax', 'chair-drums', 'chair-keys'],
+} satisfies BandPortalRosterLineup;
+
+const UNNAMED_TRIO_LINEUP = { ...TRIO_LINEUP, label: null } satisfies BandPortalRosterLineup;
+
+const ACTIVE_DATA: ActiveBandPortalData = {
   cancelled: false,
   branding: BRANDING,
   roster: {
@@ -38,6 +49,7 @@ const ACTIVE_DATA: BandPortalData = {
       { id: 'pkg-drinks', label: 'Drinks Reception', icon: 'wine', order: 0 },
       { id: 'pkg-evening', label: 'Evening Party', icon: 'music', order: 1 },
     ],
+    lineups: [{ ...TRIO_LINEUP, id: 'lineup-duo', label: 'Duo', chairIds: ['chair-sax', 'chair-drums'] }],
     chairs: [
       {
         id: 'chair-sax',
@@ -61,10 +73,83 @@ const ACTIVE_DATA: BandPortalData = {
     ],
   },
   self: {
-    status: 'CONFIRMED',
+    responseMessage: "You've confirmed you're playing this gig.",
+    canRespond: false,
     sessionFee: '150.00',
     ownChairIds: ['chair-sax'],
   },
+};
+
+const INVITED_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    chairs: ACTIVE_DATA.roster.chairs.map((chair) =>
+      chair.id === 'chair-sax' ? { ...chair, memberName: null } : chair,
+    ),
+  },
+  self: {
+    ...ACTIVE_DATA.self,
+    responseMessage: 'Are you in for this gig?',
+    canRespond: true,
+  },
+};
+
+const DECLINED_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    chairs: ACTIVE_DATA.roster.chairs.map((chair) =>
+      chair.id === 'chair-sax' ? { ...chair, memberName: null } : chair,
+    ),
+  },
+  self: {
+    ...ACTIVE_DATA.self,
+    responseMessage: "You've declined this gig.",
+    canRespond: false,
+    ownChairIds: [],
+  },
+};
+
+// These fixtures are already-projected portal views: an unconfirmed player's name is absent from
+// `memberName`, and no member status is included in the roster shape.
+const MIXED_ANSWERS_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    chairs: [
+      ...ACTIVE_DATA.roster.chairs,
+      { id: 'chair-keys', role: 'Keys', memberName: 'Jo Keys', callTimes: [] },
+    ],
+    lineups: [TRIO_LINEUP],
+  },
+};
+
+const ALL_CONFIRMED_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    chairs: [
+      ACTIVE_DATA.roster.chairs[0],
+      { ...ACTIVE_DATA.roster.chairs[1], memberName: 'Mila Drums' },
+      { id: 'chair-keys', role: 'Keys', memberName: 'Jo Keys', callTimes: [] },
+    ],
+    lineups: [UNNAMED_TRIO_LINEUP],
+  },
+};
+
+const VIEWER_INVITED_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    chairs: [
+      { ...ACTIVE_DATA.roster.chairs[0], memberName: null },
+      { ...ACTIVE_DATA.roster.chairs[1], memberName: 'Mila Drums' },
+      { id: 'chair-keys', role: 'Keys', memberName: null, callTimes: [] },
+    ],
+    lineups: [TRIO_LINEUP],
+  },
+  self: { ...INVITED_DATA.self, ownChairIds: ['chair-sax'] },
 };
 
 const CANCELLED_DATA: BandPortalData = {
@@ -91,23 +176,65 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Page-level smoke (ADR-0024) — the gig identity, running order, roster (own chair highlighted)
-// and logistics all render. ACTIVE_DATA's self.status is CONFIRMED, so the response bar (#892)
-// reads as already-answered here — Unanswered/Confirmed/Declined below cover the response bar itself.
+// Page-level smoke (ADR-0024) — gig identity, running order, grouped roster, logistics, and
+// confirmation-gated names render. ACTIVE_DATA has an answered response, so Unanswered/Confirmed/
+// Declined below cover the response bar itself.
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sophie & Tom's Wedding")).toBeVisible();
     await expect(canvas.getByText('The Old Barn')).toBeVisible();
-    await expect(canvas.getByText('Dave Player')).toBeVisible();
-    await expect(canvas.getByText('Vacant')).toBeVisible();
+    await expect(canvas.getByText('Drinks Reception & Evening Party · Duo')).toBeVisible();
+    await expect(canvas.getByText("Names appear once each player has confirmed.")).toBeVisible();
+    await expect(canvas.getByText('You')).toBeVisible();
+    await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
+    await expect(canvas.getByText('tbc')).toBeVisible();
+    await expect(canvas.queryByText('Vacant')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Status')).not.toBeInTheDocument();
     await expect(canvas.getByText('£150.00')).toBeVisible();
     await expect(canvas.getByRole('link', { name: /Download call sheet/i })).toBeVisible();
   },
 };
 
+export const MixedAnswers: Story = {
+  args: { data: MIXED_ANSWERS_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Drinks Reception & Evening Party · Trio')).toBeVisible();
+    await expect(canvas.getByText('You')).toBeVisible();
+    await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Jo Keys')).toBeVisible();
+    await expect(canvas.getByText('tbc')).toBeVisible();
+    await expect(canvas.queryByText('Vacant')).not.toBeInTheDocument();
+  },
+};
+
+export const AllConfirmed: Story = {
+  args: { data: ALL_CONFIRMED_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Drinks Reception & Evening Party · Trio')).toBeVisible();
+    await expect(canvas.getByText('You')).toBeVisible();
+    await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Mila Drums')).toBeVisible();
+    await expect(canvas.getByText('Jo Keys')).toBeVisible();
+    await expect(canvas.queryByText('tbc')).not.toBeInTheDocument();
+  },
+};
+
+export const ViewerInvited: Story = {
+  args: { data: VIEWER_INVITED_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
+    await expect(canvas.getByText('Drinks Reception & Evening Party · Trio')).toBeVisible();
+    await expect(canvas.getByText('You')).toBeVisible();
+    await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Mila Drums')).toBeVisible();
+    await expect(canvas.getAllByText('tbc')).toHaveLength(1);
+    await expect(canvas.queryByText('Vacant')).not.toBeInTheDocument();
+  },
+};
+
 // #892's story task: the sticky response bar in its three states.
 export const Unanswered: Story = {
-  args: { data: { ...ACTIVE_DATA, self: { ...ACTIVE_DATA.self, status: 'INVITED' } } },
+  args: { data: INVITED_DATA },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Confirm' })).toBeVisible();
@@ -116,7 +243,7 @@ export const Unanswered: Story = {
 };
 
 export const Confirmed: Story = {
-  args: { data: { ...ACTIVE_DATA, self: { ...ACTIVE_DATA.self, status: 'CONFIRMED' } } },
+  args: { data: ACTIVE_DATA },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("You've confirmed you're playing this gig.")).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
@@ -124,7 +251,7 @@ export const Confirmed: Story = {
 };
 
 export const Declined: Story = {
-  args: { data: { ...ACTIVE_DATA, self: { ...ACTIVE_DATA.self, status: 'DECLINED' } } },
+  args: { data: DECLINED_DATA },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("You've declined this gig.")).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument();
@@ -140,19 +267,19 @@ export const Cancelled: Story = {
   },
 };
 
-// #980 — the organiser's admin preview of a dep's own unanswered view: the banner names the dep
-// (read off their own highlighted chair, not a prop), and the response bar is visible but inert.
+// #980 — the organiser's admin preview of a dep's own unanswered view: the privacy-filtered
+// projection does not reveal the invited player's name, and the response bar is visible but inert.
 export const Preview: Story = {
   args: {
-    data: { ...ACTIVE_DATA, self: { ...ACTIVE_DATA.self, status: 'INVITED' } },
+    data: INVITED_DATA,
     isPreview: true,
     previewFrom: '/admin/bookings/booking-1',
   },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText((_, element) => element?.textContent === 'Preview — this is what Dave Player sees'),
+      canvas.getByText((_, element) => element?.textContent === 'Preview — this is what your player sees'),
     ).toBeVisible();
-    await expect(canvas.getAllByText('Dave Player').length).toBeGreaterThan(0);
+    await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
     await expect(canvas.getByText('Preview only — response disabled')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Decline' })).toBeDisabled();
