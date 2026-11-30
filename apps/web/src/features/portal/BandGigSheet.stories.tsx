@@ -67,6 +67,40 @@ const ACTIVE_DATA: BandPortalData = {
   },
 };
 
+const venueStoryData = (venue: {
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
+}) => ({
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    ...venue,
+  },
+});
+
+const WITH_MAP_DATA = venueStoryData({
+  venueLatitude: 51.3813,
+  venueLongitude: -2.359,
+  venueParkingInfo: 'Guest parking is available beside the south entrance.',
+  venueAccessInfo: 'Use the step-free entrance on the east side.',
+});
+
+const NO_COORDINATES_DATA = venueStoryData({
+  venueLatitude: null,
+  venueLongitude: null,
+  venueParkingInfo: 'Guest parking is available beside the south entrance.',
+  venueAccessInfo: 'Use the step-free entrance on the east side.',
+});
+
+const NO_PARKING_OR_ACCESS_DATA = venueStoryData({
+  venueLatitude: 51.3813,
+  venueLongitude: -2.359,
+  venueParkingInfo: null,
+  venueAccessInfo: null,
+});
+
 const CANCELLED_DATA: BandPortalData = {
   cancelled: true,
   branding: BRANDING,
@@ -156,5 +190,42 @@ export const Preview: Story = {
     await expect(canvas.getByText('Preview only — response disabled')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Decline' })).toBeDisabled();
+  },
+};
+
+/** Venue has coordinates and both practical notes; the portal shows the complete Where section. */
+export const WithMap: Story = {
+  args: { data: WITH_MAP_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('The Old Barn', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('1 Barn Lane, Bath, Somerset, BA1 1AA, GB')).toBeVisible();
+    await expect(canvas.getByText('Parking', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('Guest parking is available beside the south entrance.')).toBeVisible();
+    await expect(canvas.getByText('Access', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('Use the step-free entrance on the east side.')).toBeVisible();
+    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
+  },
+};
+
+/** Missing coordinates omit the map while retaining the address and map-launch action. */
+export const NoCoordinates: Story = {
+  args: { data: NO_COORDINATES_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('1 Barn Lane, Bath, Somerset, BA1 1AA, GB')).toBeVisible();
+    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
+  },
+};
+
+/** Empty parking and access values omit their rows; the venue map and address remain available. */
+export const NoParkingOrAccess: Story = {
+  args: { data: NO_PARKING_OR_ACCESS_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('The Old Barn', { exact: true })).toBeVisible();
+    await expect(canvas.queryByText('Parking', { exact: true })).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Access', { exact: true })).not.toBeInTheDocument();
+    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
   },
 };
