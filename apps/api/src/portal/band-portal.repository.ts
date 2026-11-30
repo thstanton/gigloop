@@ -28,9 +28,9 @@ export const bandPortalMemberSelect = {
   sessionFee: true,
 } as const;
 
-// Name and structured address only — never `parkingInfo`/`accessInfo`/`notes`/`equipmentAvailable`,
-// which are organiser-curated CRM fields the leader shares via `shareWithBand` logistics instead
-// (ADR-0073 §2).
+// The explicitly declared venue fields that cross to the band — name/address, coordinates and
+// parking/access instructions. Other venue CRM fields (email, phone, equipmentAvailable and notes)
+// remain private (ADR-0073 §2).
 // Exported (#893): the call-sheet PDF builder (`documents.service.ts`) fetches its own
 // userId-scoped booking read and reuses these same selects rather than re-declaring them, so the
 // two consumers of `BAND_PORTAL_FIELDS` (the portal and the call sheet) can never drift on *input*
@@ -43,6 +43,10 @@ export const bandPortalVenueSelect = {
   county: true,
   postcode: true,
   country: true,
+  latitude: true,
+  longitude: true,
+  parkingInfo: true,
+  accessInfo: true,
 } as const;
 
 // One seat, with just enough to build a roster row, derive its call times and suppress unconfirmed

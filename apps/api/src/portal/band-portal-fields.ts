@@ -74,6 +74,10 @@ export interface BandPortalRosterView {
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   sets: BandPortalRunningOrderSet[];
   segments: BandPortalSegment[];
   lineups: BandPortalRosterLineup[];
@@ -114,47 +118,42 @@ export interface BandPortalView {
 export interface BandPortalFieldRow {
   key: string;
   scope: BandFieldScope;
+  reason: string;
 }
 
-const ROSTER_FIELD_KEYS = [
-  'bookingTitle',
-  'bookingDate',
-  'venueName',
-  'venueAddress',
-  'sets',
-  'segments',
-  'lineups',
-  'chairs',
-  'logistics',
-] as const satisfies readonly (keyof BandPortalRosterView)[];
+// The field-by-field declaration itself (ADR-0073 §1): every row names its scope and why that
+// information crosses. Keep this table as the single source for the projection inventory.
+export const BAND_PORTAL_FIELDS = [
+  { key: 'bookingTitle', scope: 'roster', reason: 'Identifies the engagement without exposing the customer.' },
+  { key: 'bookingDate', scope: 'roster', reason: 'Tells players when the engagement takes place.' },
+  { key: 'venueName', scope: 'roster', reason: 'Identifies where the players are performing.' },
+  { key: 'venueAddress', scope: 'roster', reason: 'Provides the venue address for arrival.' },
+  { key: 'venueLatitude', scope: 'roster', reason: 'Positions the venue map north to south.' },
+  { key: 'venueLongitude', scope: 'roster', reason: 'Positions the venue map east to west.' },
+  { key: 'venueParkingInfo', scope: 'roster', reason: 'Gives players the organiser-provided parking instructions.' },
+  { key: 'venueAccessInfo', scope: 'roster', reason: 'Gives players the organiser-provided access instructions.' },
+  { key: 'sets', scope: 'roster', reason: 'Shows the performance running order.' },
+  { key: 'segments', scope: 'roster', reason: 'Names the package groupings used by the running order.' },
+  { key: 'lineups', scope: 'roster', reason: 'Shows which parts play each package grouping.' },
+  { key: 'chairs', scope: 'roster', reason: 'Shows the parts and confirmed player names for the gig.' },
+  { key: 'logistics', scope: 'roster', reason: 'Shares booking logistics explicitly marked for the band.' },
+  { key: 'responseMessage', scope: 'self', reason: 'Tells the token holder their response in plain language.' },
+  { key: 'canRespond', scope: 'self', reason: 'Indicates whether the token holder can answer the invitation.' },
+  { key: 'sessionFee', scope: 'self', reason: 'Shows only the token holder their own agreed fee.' },
+  { key: 'ownChairIds', scope: 'self', reason: 'Marks the token holder’s own parts in the roster.' },
+  { key: 'parts', scope: 'self', reason: 'Summarises the token holder’s own assigned parts.' },
+  { key: 'firstPlayingTime', scope: 'self', reason: 'Shows the token holder their earliest playing time.' },
+] as const satisfies readonly BandPortalFieldRow[];
 
-const SELF_FIELD_KEYS = [
-  'responseMessage',
-  'canRespond',
-  'sessionFee',
-  'ownChairIds',
-  'parts',
-  'firstPlayingTime',
-] as const satisfies readonly (keyof BandPortalSelfView)[];
-
-// Compile-time coverage, both directions, per scope (CLAUDE.md's one-declaration-per-vocabulary
-// rule, applied to a field wall rather than an enum): a view key missing from its scope's key list,
-// or a key list naming something the view doesn't have, fails to typecheck. `AssertNever` only
-// typechecks when its argument resolves to `never` — see portal-visibility.ts's `isBandAudience`
-// for the same never-based exhaustiveness idiom applied to a switch instead of a key set.
+// Compile-time coverage in both directions and per scope: no view field can appear without a
+// reasoned row, and no row can declare a field absent from its view.
 type AssertNever<T extends never> = T;
-type _RosterFieldsCoverage = AssertNever<Exclude<keyof BandPortalRosterView, (typeof ROSTER_FIELD_KEYS)[number]>>;
-type _RosterFieldsNoExtraRows = AssertNever<Exclude<(typeof ROSTER_FIELD_KEYS)[number], keyof BandPortalRosterView>>;
-type _SelfFieldsCoverage = AssertNever<Exclude<keyof BandPortalSelfView, (typeof SELF_FIELD_KEYS)[number]>>;
-type _SelfFieldsNoExtraRows = AssertNever<Exclude<(typeof SELF_FIELD_KEYS)[number], keyof BandPortalSelfView>>;
-
-// The declared table itself (ADR-0073 §1) — one row per crossing field, scope-tagged. Derived from
-// the two guarded key lists above rather than hand-restated, so this array and the coverage checks
-// can never independently drift from each other.
-export const BAND_PORTAL_FIELDS: readonly BandPortalFieldRow[] = [
-  ...ROSTER_FIELD_KEYS.map((key): BandPortalFieldRow => ({ key, scope: 'roster' })),
-  ...SELF_FIELD_KEYS.map((key): BandPortalFieldRow => ({ key, scope: 'self' })),
-];
+type RosterFieldKey = Extract<(typeof BAND_PORTAL_FIELDS)[number], { scope: 'roster' }>['key'];
+type SelfFieldKey = Extract<(typeof BAND_PORTAL_FIELDS)[number], { scope: 'self' }>['key'];
+type _RosterFieldsCoverage = AssertNever<Exclude<keyof BandPortalRosterView, RosterFieldKey>>;
+type _RosterFieldsNoExtraRows = AssertNever<Exclude<RosterFieldKey, keyof BandPortalRosterView>>;
+type _SelfFieldsCoverage = AssertNever<Exclude<keyof BandPortalSelfView, SelfFieldKey>>;
+type _SelfFieldsNoExtraRows = AssertNever<Exclude<SelfFieldKey, keyof BandPortalSelfView>>;
 
 // A local mirror of the *static, per-field-type* `LOGISTICS_FIELDS.shareWithBand` column
 // (apps/web/src/lib/constants.ts) — deliberately NOT `BookingLogisticsEntry.shareWithBand`, the
@@ -192,6 +191,10 @@ export interface BandPortalMapperInput {
     county: string | null;
     postcode: string | null;
     country: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    parkingInfo: string | null;
+    accessInfo: string | null;
   } | null;
   sets: BandPortalRunningOrderSet[];
   packages: BandPortalSegment[];
@@ -334,6 +337,10 @@ export function buildRosterView(input: Omit<BandPortalMapperInput, 'self'>): Ban
     bookingDate: input.booking.date.toISOString(),
     venueName: input.venue?.name ?? null,
     venueAddress: buildVenueAddress(input.venue),
+    venueLatitude: input.venue?.latitude ?? null,
+    venueLongitude: input.venue?.longitude ?? null,
+    venueParkingInfo: input.venue?.parkingInfo ?? null,
+    venueAccessInfo: input.venue?.accessInfo ?? null,
     sets: input.sets.map((s) => ({
       order: s.order,
       label: s.label,

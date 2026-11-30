@@ -41,6 +41,10 @@ function makeService(overrides?: {
               county: 'Somerset',
               postcode: 'BA1 1AA',
               country: 'UK',
+              latitude: 51.3813,
+              longitude: -2.359,
+              parkingInfo: 'Guest parking beside the south entrance.',
+              accessInfo: 'Use the step-free entrance on the east side.',
             },
             sets: [{ packageId: 'pkg-1', startTime: '18:00', duration: 60, order: 0 }],
             packages: [{ id: 'pkg-1', label: 'Drinks', icon: 'wine', order: 0 }],
@@ -139,6 +143,10 @@ describe('BandPortalService.getBandPortalData', () => {
     expect(result.roster.lineups).toEqual([
       { id: 'l1', label: 'Duo', packageLabels: ['Drinks'], chairIds: ['chair-1', 'chair-2'] },
     ]);
+    expect(result.roster.venueLatitude).toBe(51.3813);
+    expect(result.roster.venueLongitude).toBe(-2.359);
+    expect(result.roster.venueParkingInfo).toBe('Guest parking beside the south entrance.');
+    expect(result.roster.venueAccessInfo).toBe('Use the step-free entrance on the east side.');
   });
 
   it('filters invited and declined names before returning the portal projection', async () => {

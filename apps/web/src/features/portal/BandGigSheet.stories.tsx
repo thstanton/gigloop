@@ -40,6 +40,10 @@ const ACTIVE_DATA: ActiveBandPortalData = {
       postcode: 'BA1 1AA',
       country: 'GB',
     },
+    venueLatitude: null,
+    venueLongitude: null,
+    venueParkingInfo: null,
+    venueAccessInfo: null,
     sets: [
       { order: 0, label: null, startTime: '17:30', duration: 30, packageId: 'pkg-drinks' },
       { order: 1, label: 'First set', startTime: '19:00', duration: 45, packageId: 'pkg-evening' },
@@ -204,6 +208,40 @@ const VIEWER_INVITED_DATA: ActiveBandPortalData = {
   self: { ...INVITED_DATA.self, ownChairIds: ['chair-sax'] },
 };
 
+const venueStoryData = (venue: {
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
+}) => ({
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    ...venue,
+  },
+});
+
+const WITH_MAP_DATA = venueStoryData({
+  venueLatitude: 51.3813,
+  venueLongitude: -2.359,
+  venueParkingInfo: 'Guest parking is available beside the south entrance.',
+  venueAccessInfo: 'Use the step-free entrance on the east side.',
+});
+
+const NO_COORDINATES_DATA = venueStoryData({
+  venueLatitude: null,
+  venueLongitude: null,
+  venueParkingInfo: 'Guest parking is available beside the south entrance.',
+  venueAccessInfo: 'Use the step-free entrance on the east side.',
+});
+
+const NO_PARKING_OR_ACCESS_DATA = venueStoryData({
+  venueLatitude: 51.3813,
+  venueLongitude: -2.359,
+  venueParkingInfo: null,
+  venueAccessInfo: null,
+});
+
 const CANCELLED_DATA: BandPortalData = {
   cancelled: true,
   branding: BRANDING,
@@ -363,5 +401,53 @@ export const Preview: Story = {
     await expect(canvas.getByText('Preview only — response disabled')).toBeVisible();
     await expect(canvas.getByRole('button', { name: "Yes, I'm in" })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: "I can't make it" })).toBeDisabled();
+  },
+};
+
+/** Venue has coordinates and both practical notes; the portal shows the complete Where section. */
+export const WithMap: Story = {
+  args: { data: WITH_MAP_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('The Old Barn', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('1 Barn Lane, Bath, Somerset, BA1 1AA, GB')).toBeVisible();
+    await expect(canvas.getByText('Parking', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('Guest parking is available beside the south entrance.')).toBeVisible();
+    await expect(canvas.getByText('Access', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('Use the step-free entrance on the east side.')).toBeVisible();
+    await expect(canvas.getByRole('region', { name: 'Map of The Old Barn' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/search/?api=1&query=51.3813%2C-2.359',
+    );
+  },
+};
+
+/** Missing coordinates omit the map while retaining the address and map-launch action. */
+export const NoCoordinates: Story = {
+  args: { data: NO_COORDINATES_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('1 Barn Lane, Bath, Somerset, BA1 1AA, GB')).toBeVisible();
+    await expect(canvas.getByText('Guest parking is available beside the south entrance.')).toBeVisible();
+    await expect(canvas.getByText('Use the step-free entrance on the east side.')).toBeVisible();
+    await expect(canvas.queryByRole('region', { name: 'Map of The Old Barn' })).not.toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/search/?api=1&query=1%20Barn%20Lane%2C%20Bath%2C%20Somerset%2C%20BA1%201AA%2C%20GB',
+    );
+  },
+};
+
+/** Empty parking and access values omit their rows; the venue map and address remain available. */
+export const NoParkingOrAccess: Story = {
+  args: { data: NO_PARKING_OR_ACCESS_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('The Old Barn', { exact: true })).toBeVisible();
+    await expect(canvas.queryByText('Parking', { exact: true })).not.toBeInTheDocument();
+    await expect(canvas.queryByText('Access', { exact: true })).not.toBeInTheDocument();
+    await expect(canvas.getByRole('region', { name: 'Map of The Old Barn' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toBeVisible();
   },
 };
