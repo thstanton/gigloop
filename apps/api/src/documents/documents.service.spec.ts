@@ -481,6 +481,7 @@ describe('DocumentsService.generateCallSheetPdfBuffer / generateAndStoreCallShee
   const booking = {
     title: 'The Hartley Wedding',
     date: new Date('2027-06-12T00:00:00Z'),
+    logistics: null,
     venue: null,
     sets: [],
     packages: [],

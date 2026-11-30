@@ -1,4 +1,10 @@
-import { BandPortalRepository } from './band-portal.repository';
+import {
+  BandPortalRepository,
+  bandPortalChairSelect,
+  bandPortalLineupSelect,
+  bandPortalMemberSelect,
+  bandPortalVenueSelect,
+} from './band-portal.repository';
 import { PrismaService } from '../prisma/prisma.service';
 
 function makePrisma() {
@@ -56,5 +62,57 @@ describe('BandPortalRepository.respondToInvite', () => {
       data: { memberId: null },
     });
     expect(prisma.$transaction).toHaveBeenCalled();
+  });
+});
+
+describe('bandPortalChairSelect', () => {
+  it('selects roster member status only as a mapper input, not fee or token data', () => {
+    expect(bandPortalChairSelect.member).toEqual({
+      select: {
+        status: true,
+        contact: { select: { name: true } },
+      },
+    });
+    expect(JSON.stringify(bandPortalChairSelect)).not.toContain('sessionFee');
+    expect(JSON.stringify(bandPortalChairSelect)).not.toContain('bandPortalToken');
+  });
+});
+
+describe('bandPortalLineupSelect', () => {
+  it('selects lineup labels and linked package ids for the grouped portal projection', () => {
+    expect(bandPortalLineupSelect).toEqual({
+      id: true,
+      label: true,
+      packages: { select: { packageId: true } },
+    });
+  });
+});
+
+describe('bandPortalVenueSelect', () => {
+  it('selects only the venue fields declared for the band portal', () => {
+    expect(bandPortalVenueSelect).toEqual({
+      name: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      country: true,
+      latitude: true,
+      longitude: true,
+      parkingInfo: true,
+      accessInfo: true,
+    });
+    expect(bandPortalVenueSelect).not.toHaveProperty('email');
+    expect(bandPortalVenueSelect).not.toHaveProperty('phone');
+    expect(bandPortalVenueSelect).not.toHaveProperty('equipmentAvailable');
+    expect(bandPortalVenueSelect).not.toHaveProperty('notes');
+  });
+});
+
+describe('bandPortalMemberSelect', () => {
+  it('selects the viewer contact id for the stable booking+contact calendar UID', () => {
+    expect(bandPortalMemberSelect.contactId).toBe(true);
+    expect(bandPortalMemberSelect).not.toHaveProperty('bandPortalToken');
   });
 });

@@ -6,18 +6,17 @@
 //
 // `roster` = what every dep sees about everyone on the gig. `self` = what the token's own member
 // sees about themselves. The decisive structural guarantee lives in `BandPortalMapperInput`, not
-// just in this table: `sessionFee` and `status` are typed only on `self`, never on a roster chair,
-// so the mapper has no path from a roster row to another member's fee or status regardless of what
-// this table says — the caller (`band-portal.repository.ts`) must never select another member's
-// fee/status/token in the first place. Branding (the musician's business identity) is deliberately
-// NOT a row here: it is baseline portal chrome, always returned regardless of the cancelled gate,
-// exactly as the client portal always returns `publicProfile` (portal.service.ts).
+// just in this table: roster member status is a mapper-only decision input and is never copied into
+// output; the token member's status becomes plain-language response copy plus a boolean affordance.
+// No member fee or portal token is selected for roster rows. Branding (the musician's business
+// identity) is deliberately NOT a row here: it is baseline portal chrome, always returned regardless
+// of the cancelled gate, exactly as the client portal always returns `publicProfile` (portal.service.ts).
 //
 // This module is dependency-free (no NestJS, no Prisma) — a pure function file, matching
 // portal-visibility.ts. It is imported by band-portal.service.ts and unit-tested directly here.
 
 import { deriveCallTimes, deriveLineupCallTimes, type ChairCallTime } from '../bookings/call-times';
-import type { BandMemberStatus } from '../bookings/band-member-status';
+import { canRespondToBandInvite, type BandMemberStatus } from '../bookings/band-member-status';
 
 export type BandFieldScope = 'roster' | 'self';
 
@@ -36,15 +35,21 @@ export interface BandPortalSegment {
   order: number;
 }
 
-// A seat in the roster (ADR-0072 §2, ADR-0073 §2). `memberName` is null for a vacant chair — vacant
-// chairs cross role-only, never a placeholder name. `id` is the chair's own id (needed for React
-// keys and for `self.ownChairIds` to reference), never the filling member's id — a roster row names
-// nobody's identifier, only their name.
+// A seat in the roster (ADR-0072 §2, ADR-0084 §3). `memberName` is null for an unfilled part or a
+// player who has not confirmed — only a confirmed player's name crosses. `id` is the chair's own id
+// (needed for React keys and for `self.ownChairIds` to reference), never the filling member's id.
 export interface BandPortalRosterChair {
   id: string;
   role: string;
   memberName: string | null;
   callTimes: ChairCallTime[];
+}
+
+export interface BandPortalRosterLineup {
+  id: string;
+  label: string | null;
+  packageLabels: string[];
+  chairIds: string[];
 }
 
 // One `shareWithBand` logistics entry (ADR-0072 §4, ADR-0073 §2) — `key` lets the frontend look up
@@ -69,19 +74,40 @@ export interface BandPortalRosterView {
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   sets: BandPortalRunningOrderSet[];
   segments: BandPortalSegment[];
+  lineups: BandPortalRosterLineup[];
   chairs: BandPortalRosterChair[];
   logistics: BandPortalLogisticsEntry[];
 }
 
-// What the token's own member sees about themselves (ADR-0073 §2). `sessionFee` here is the ONLY
-// place a fee can reach the wire — no roster field carries one, for any member.
+export type BandPortalResponseMessage =
+  | 'Can you play this gig?'
+  | "You're confirmed for this gig."
+  | "You said you can't make this one.";
+
+export interface BandPortalSelfPart {
+  role: string;
+  packageLabels: string[];
+}
+
+// What the token's own member sees about themselves. Persisted status is converted to plain-language
+// copy and a response affordance; the lifecycle value itself never reaches the projection.
 export interface BandPortalSelfView {
-  status: BandMemberStatus;
+  responseMessage: BandPortalResponseMessage;
+  canRespond: boolean;
+  /** `sessionFee` here is the ONLY place a fee can reach the wire — no roster field carries one. */
   sessionFee: string | null;
   /** This member's own chair ids, for portal highlighting — never a member/contact id. */
   ownChairIds: string[];
+  /** The parts this player is assigned to, with the packages each part plays. */
+  parts: BandPortalSelfPart[];
+  /** Earliest timed set across the packages this player's lineups play. */
+  firstPlayingTime: string | null;
 }
 
 export interface BandPortalView {
@@ -92,43 +118,42 @@ export interface BandPortalView {
 export interface BandPortalFieldRow {
   key: string;
   scope: BandFieldScope;
+  reason: string;
 }
 
-const ROSTER_FIELD_KEYS = [
-  'bookingTitle',
-  'bookingDate',
-  'venueName',
-  'venueAddress',
-  'sets',
-  'segments',
-  'chairs',
-  'logistics',
-] as const satisfies readonly (keyof BandPortalRosterView)[];
+// The field-by-field declaration itself (ADR-0073 §1): every row names its scope and why that
+// information crosses. Keep this table as the single source for the projection inventory.
+export const BAND_PORTAL_FIELDS = [
+  { key: 'bookingTitle', scope: 'roster', reason: 'Identifies the engagement without exposing the customer.' },
+  { key: 'bookingDate', scope: 'roster', reason: 'Tells players when the engagement takes place.' },
+  { key: 'venueName', scope: 'roster', reason: 'Identifies where the players are performing.' },
+  { key: 'venueAddress', scope: 'roster', reason: 'Provides the venue address for arrival.' },
+  { key: 'venueLatitude', scope: 'roster', reason: 'Positions the venue map north to south.' },
+  { key: 'venueLongitude', scope: 'roster', reason: 'Positions the venue map east to west.' },
+  { key: 'venueParkingInfo', scope: 'roster', reason: 'Gives players the organiser-provided parking instructions.' },
+  { key: 'venueAccessInfo', scope: 'roster', reason: 'Gives players the organiser-provided access instructions.' },
+  { key: 'sets', scope: 'roster', reason: 'Shows the performance running order.' },
+  { key: 'segments', scope: 'roster', reason: 'Names the package groupings used by the running order.' },
+  { key: 'lineups', scope: 'roster', reason: 'Shows which parts play each package grouping.' },
+  { key: 'chairs', scope: 'roster', reason: 'Shows the parts and confirmed player names for the gig.' },
+  { key: 'logistics', scope: 'roster', reason: 'Shares booking logistics explicitly marked for the band.' },
+  { key: 'responseMessage', scope: 'self', reason: 'Tells the token holder their response in plain language.' },
+  { key: 'canRespond', scope: 'self', reason: 'Indicates whether the token holder can answer the invitation.' },
+  { key: 'sessionFee', scope: 'self', reason: 'Shows only the token holder their own agreed fee.' },
+  { key: 'ownChairIds', scope: 'self', reason: 'Marks the token holder’s own parts in the roster.' },
+  { key: 'parts', scope: 'self', reason: 'Summarises the token holder’s own assigned parts.' },
+  { key: 'firstPlayingTime', scope: 'self', reason: 'Shows the token holder their earliest playing time.' },
+] as const satisfies readonly BandPortalFieldRow[];
 
-const SELF_FIELD_KEYS = [
-  'status',
-  'sessionFee',
-  'ownChairIds',
-] as const satisfies readonly (keyof BandPortalSelfView)[];
-
-// Compile-time coverage, both directions, per scope (CLAUDE.md's one-declaration-per-vocabulary
-// rule, applied to a field wall rather than an enum): a view key missing from its scope's key list,
-// or a key list naming something the view doesn't have, fails to typecheck. `AssertNever` only
-// typechecks when its argument resolves to `never` — see portal-visibility.ts's `isBandAudience`
-// for the same never-based exhaustiveness idiom applied to a switch instead of a key set.
+// Compile-time coverage in both directions and per scope: no view field can appear without a
+// reasoned row, and no row can declare a field absent from its view.
 type AssertNever<T extends never> = T;
-type _RosterFieldsCoverage = AssertNever<Exclude<keyof BandPortalRosterView, (typeof ROSTER_FIELD_KEYS)[number]>>;
-type _RosterFieldsNoExtraRows = AssertNever<Exclude<(typeof ROSTER_FIELD_KEYS)[number], keyof BandPortalRosterView>>;
-type _SelfFieldsCoverage = AssertNever<Exclude<keyof BandPortalSelfView, (typeof SELF_FIELD_KEYS)[number]>>;
-type _SelfFieldsNoExtraRows = AssertNever<Exclude<(typeof SELF_FIELD_KEYS)[number], keyof BandPortalSelfView>>;
-
-// The declared table itself (ADR-0073 §1) — one row per crossing field, scope-tagged. Derived from
-// the two guarded key lists above rather than hand-restated, so this array and the coverage checks
-// can never independently drift from each other.
-export const BAND_PORTAL_FIELDS: readonly BandPortalFieldRow[] = [
-  ...ROSTER_FIELD_KEYS.map((key): BandPortalFieldRow => ({ key, scope: 'roster' })),
-  ...SELF_FIELD_KEYS.map((key): BandPortalFieldRow => ({ key, scope: 'self' })),
-];
+type RosterFieldKey = Extract<(typeof BAND_PORTAL_FIELDS)[number], { scope: 'roster' }>['key'];
+type SelfFieldKey = Extract<(typeof BAND_PORTAL_FIELDS)[number], { scope: 'self' }>['key'];
+type _RosterFieldsCoverage = AssertNever<Exclude<keyof BandPortalRosterView, RosterFieldKey>>;
+type _RosterFieldsNoExtraRows = AssertNever<Exclude<RosterFieldKey, keyof BandPortalRosterView>>;
+type _SelfFieldsCoverage = AssertNever<Exclude<keyof BandPortalSelfView, SelfFieldKey>>;
+type _SelfFieldsNoExtraRows = AssertNever<Exclude<SelfFieldKey, keyof BandPortalSelfView>>;
 
 // A local mirror of the *static, per-field-type* `LOGISTICS_FIELDS.shareWithBand` column
 // (apps/web/src/lib/constants.ts) — deliberately NOT `BookingLogisticsEntry.shareWithBand`, the
@@ -166,21 +191,25 @@ export interface BandPortalMapperInput {
     county: string | null;
     postcode: string | null;
     country: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    parkingInfo: string | null;
+    accessInfo: string | null;
   } | null;
   sets: BandPortalRunningOrderSet[];
   packages: BandPortalSegment[];
-  lineups: Array<{ id: string; packageIds: string[] }>;
-  // Deliberately narrow: no `sessionFee`, no `status`, no `bandPortalToken`, for any chair's
-  // member — the fee/status/token wall is enforced by this type, not just by the table above. A
-  // future field added here for "everyone" convenience is exactly the leak #891 exists to prevent.
+  lineups: Array<{ id: string; label: string | null; packageIds: string[] }>;
+  // `memberStatus` is an internal decision input only: the mapper uses it to suppress names before
+  // projection. It is never copied to a roster chair or any other output field.
   chairs: Array<{
     id: string;
     role: string;
     lineupId: string;
     memberId: string | null;
     memberName: string | null;
+    memberStatus: BandMemberStatus | null;
   }>;
-  // The token's own member — the only source `self.sessionFee`/`self.status` may ever read from.
+  // The token's own member — the only source `self.sessionFee` and answer copy may read from.
   self: {
     memberId: string;
     status: BandMemberStatus;
@@ -207,9 +236,31 @@ function buildRosterChairs(
   return chairs.map((chair) => ({
     id: chair.id,
     role: chair.role,
-    memberName: chair.memberName,
+    memberName: chair.memberStatus === 'CONFIRMED' ? chair.memberName : null,
     callTimes: callTimesByLineup.get(chair.lineupId) ?? [],
   }));
+}
+
+function buildRosterLineups(
+  lineups: BandPortalMapperInput['lineups'],
+  packages: BandPortalMapperInput['packages'],
+  chairs: BandPortalMapperInput['chairs'],
+): BandPortalRosterLineup[] {
+  return lineups.map((lineup) => ({
+    id: lineup.id,
+    label: lineup.label,
+    packageLabels: packages
+      .filter((pkg) => lineup.packageIds.includes(pkg.id))
+      .sort((a, b) => a.order - b.order)
+      .map((pkg) => pkg.label),
+    chairIds: chairs.filter((chair) => chair.lineupId === lineup.id).map((chair) => chair.id),
+  }));
+}
+
+function buildResponseMessage(status: BandMemberStatus): BandPortalResponseMessage {
+  if (status === 'CONFIRMED') return "You're confirmed for this gig.";
+  if (status === 'DECLINED') return "You said you can't make this one.";
+  return 'Can you play this gig?';
 }
 
 function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
@@ -227,6 +278,52 @@ function buildOwnChairIds(chairs: BandPortalMapperInput['chairs'], selfMemberId:
   return chairs.filter((chair) => chair.memberId === selfMemberId).map((chair) => chair.id);
 }
 
+function buildSelfParts(input: BandPortalMapperInput): BandPortalSelfPart[] {
+  const ownMemberChairs = input.chairs.filter((chair) => chair.memberId === input.self.memberId);
+  return ownMemberChairs.map((chair) => {
+    const lineup = input.lineups.find((candidate) => candidate.id === chair.lineupId);
+    const packageIds = lineup?.packageIds ?? [];
+    return {
+      role: chair.role,
+      packageLabels: input.packages
+        .filter((pkg) => packageIds.includes(pkg.id))
+        .sort((a, b) => a.order - b.order)
+        .map((pkg) => pkg.label),
+    };
+  });
+}
+
+function timeInMinutes(time: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function buildFirstPlayingTime(input: BandPortalMapperInput): string | null {
+  const ownLineupIds = new Set(
+    input.chairs
+      .filter((chair) => chair.memberId === input.self.memberId)
+      .map((chair) => chair.lineupId),
+  );
+  const ownPackageIds = new Set(
+    input.lineups
+      .filter((lineup) => ownLineupIds.has(lineup.id))
+      .flatMap((lineup) => lineup.packageIds),
+  );
+  const startsByPackage = deriveCallTimes(input.sets);
+  const ownSetTimes = [...startsByPackage]
+    .filter(([packageId]) =>
+      input.packages.length === 0
+        ? packageId === null
+        : packageId !== null && ownPackageIds.has(packageId),
+    )
+    .map(([, startTime]) => ({ startTime, minutes: timeInMinutes(startTime) }))
+    .filter((entry): entry is { startTime: string; minutes: number } => entry.minutes !== null);
+
+  ownSetTimes.sort((a, b) => a.minutes - b.minutes);
+  return ownSetTimes[0]?.startTime ?? null;
+}
+
 // The roster half of the mapper, exported on its own (#893) so the call-sheet PDF — ADR-0073 §1's
 // second declared consumer of `BAND_PORTAL_FIELDS` — can render the identical projection without
 // fabricating a `self` member to satisfy `mapBandPortalView`'s full input. `mapBandPortalView`
@@ -240,6 +337,10 @@ export function buildRosterView(input: Omit<BandPortalMapperInput, 'self'>): Ban
     bookingDate: input.booking.date.toISOString(),
     venueName: input.venue?.name ?? null,
     venueAddress: buildVenueAddress(input.venue),
+    venueLatitude: input.venue?.latitude ?? null,
+    venueLongitude: input.venue?.longitude ?? null,
+    venueParkingInfo: input.venue?.parkingInfo ?? null,
+    venueAccessInfo: input.venue?.accessInfo ?? null,
     sets: input.sets.map((s) => ({
       order: s.order,
       label: s.label,
@@ -248,6 +349,7 @@ export function buildRosterView(input: Omit<BandPortalMapperInput, 'self'>): Ban
       packageId: s.packageId,
     })),
     segments: input.packages.map((p) => ({ id: p.id, label: p.label, icon: p.icon, order: p.order })),
+    lineups: buildRosterLineups(input.lineups, input.packages, input.chairs),
     chairs: buildRosterChairs(input.chairs, callTimesByLineup),
     logistics: buildBandLogistics(input.booking.logistics),
   };
@@ -260,9 +362,12 @@ export function mapBandPortalView(input: BandPortalMapperInput): BandPortalView 
   return {
     roster: buildRosterView(input),
     self: {
-      status: input.self.status,
+      responseMessage: buildResponseMessage(input.self.status),
+      canRespond: canRespondToBandInvite(input.self.status),
       sessionFee: input.self.sessionFee,
       ownChairIds: buildOwnChairIds(input.chairs, input.self.memberId),
+      parts: buildSelfParts(input),
+      firstPlayingTime: buildFirstPlayingTime(input),
     },
   };
 }

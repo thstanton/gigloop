@@ -1288,13 +1288,20 @@ export interface BandPortalSegment {
   order: number;
 }
 
-// A roster row (ADR-0073 §2). `memberName` is null for a vacant chair — vacant chairs cross
-// role-only. No member id, fee, or status ever appears here.
+// A roster row (ADR-0084 §3). `memberName` is null for an unfilled part or a player who has not
+// confirmed. No member id, fee, or status ever appears here.
 export interface BandPortalRosterChair {
   id: string;
   role: string;
   memberName: string | null;
   callTimes: BookingChairCallTime[];
+}
+
+export interface BandPortalRosterLineup {
+  id: string;
+  label: string | null;
+  packageLabels: string[];
+  chairIds: string[];
 }
 
 // One `shareWithBand` logistics entry — `key` looks up its label in `LOGISTICS_FIELD_LABELS`
@@ -1313,23 +1320,40 @@ export interface BandPortalVenueAddress {
   country: string | null;
 }
 
+export interface BandPortalSelfPart {
+  role: string;
+  packageLabels: string[];
+}
+
 export interface BandPortalRosterView {
   bookingTitle: string | null;
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   sets: BandPortalRunningOrderSet[];
   segments: BandPortalSegment[];
+  lineups: BandPortalRosterLineup[];
   chairs: BandPortalRosterChair[];
   logistics: BandPortalLogisticsEntry[];
 }
 
-// What the token's own member sees about themselves (ADR-0073 §2) — the only place a fee ever
-// appears. `ownChairIds` drives highlighting on `BandPortalRosterView.chairs`.
+// What the token's own member sees about themselves — persisted status is rendered as plain copy
+// and a response affordance instead of a status field. The fee is private to this scope.
 export interface BandPortalSelfView {
-  status: BookingBandMemberStatus;
+  responseMessage:
+    | 'Can you play this gig?'
+    | "You're confirmed for this gig."
+    | "You said you can't make this one.";
+  canRespond: boolean;
   sessionFee: string | null;
+  /** `ownChairIds` drives the "You" label on `BandPortalRosterView.chairs`. */
   ownChairIds: string[];
+  parts: BandPortalSelfPart[];
+  firstPlayingTime: string | null;
 }
 
 // A cancelled booking renders identity and a banner band-side, everything else suppressed
