@@ -154,7 +154,7 @@ function buildLineupTable(chairs: BandPortalRosterChair[], alreadyShown: Set<str
         [
           { text: 'PART', style: 'tableHeader' },
           { text: 'PLAYER', style: 'tableHeader' },
-          { text: 'LINEUP FIRST PLAYS', style: 'tableHeader' },
+          { text: 'FIRST PLAYING', style: 'tableHeader' },
         ],
         ...makeLineupRows(chairs, alreadyShown),
       ],

@@ -221,7 +221,7 @@ describe('call sheet document definition shape', () => {
     expect(allText).toContain('ITEM');
     expect(allText).toContain('PART');
     expect(allText).toContain('PLAYER');
-    expect(allText).toContain('LINEUP FIRST PLAYS');
+    expect(allText).toContain('FIRST PLAYING');
     expect(allText).toContain('Drinks & Wedding breakfast · Trio');
     expect(allText).toContain('20:00');
     expect(allText).toContain('Saturday 14 November');
