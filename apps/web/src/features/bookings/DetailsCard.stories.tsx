@@ -173,6 +173,7 @@ export const BandVisibilityFromApi: Story = {
       dressCode: entry('Black tie'),
       outfits: entry('Black suits, no ties'),
     },
+    bandMembersEnabled: true,
     bandPortalVisibility: {
       dressCode: { visible: false, reason: 'not_shared' },
       outfits: { visible: true },
@@ -193,6 +194,7 @@ export const NoPlayersYetFromApi: Story = {
       dressCode: entry('Black tie'),
       outfits: entry('Black suits, no ties'),
     },
+    bandMembersEnabled: true,
     bandPortalVisibility: {
       dressCode: { visible: false, reason: 'no_players_yet' },
       outfits: { visible: false, reason: 'no_players_yet' },
