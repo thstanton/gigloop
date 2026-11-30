@@ -62,8 +62,13 @@ test.describe('band portal confirm', () => {
 
     await portalContext.close();
 
-    // --- Assert: the organiser's own roster (the Band sheet) reflects the dep's answer ---
-    await page.goto(`/admin/bookings/${fixture.bookingId}?sheet=band`);
-    await expect(page.getByRole('button', { name: 'Status for E2E Band Portal Dep' })).toHaveText('Confirmed');
+    // --- Assert: the organiser's own roster reflects the dep's answer. Since ADR-0084 (#1107) that
+    //     roster is the Players card on the booking's Info tab, grouped by answer — the dep now sits
+    //     under "Confirmed". Both layout hosts are in the DOM; this project is mobile-only. ---
+    await page.goto(`/admin/bookings/${fixture.bookingId}`);
+    const mobile = page.getByTestId('booking-detail-mobile');
+    await mobile.getByRole('tab', { name: 'Info' }).click();
+    const confirmed = mobile.getByRole('group', { name: 'Confirmed' });
+    await expect(confirmed.getByRole('button', { name: 'E2E Band Portal Dep', exact: true })).toBeVisible();
   });
 });
