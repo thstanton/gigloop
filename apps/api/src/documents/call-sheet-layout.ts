@@ -128,24 +128,30 @@ function makeLineupRows(chairs: BandPortalRosterChair[], earlierPairs: Set<strin
     const pairKey = confirmedRolePlayerKey(chair);
     return pairKey !== null && earlierPairs.has(pairKey);
   });
-  const repeatedIds = new Set(repeatedChairs.map(({ id }) => id));
-  const repeatedPartsRow: Content[] = [
-    {
-      text: `${repeatedChairs.map(({ role }) => role).join(', ')} — as above`,
-      font: 'Commissioner',
-      fontSize: 8,
-      color: CALL_SHEET_COLORS.ink,
-    },
-    { text: '' },
-    { text: lineupFirstPlaying, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
-  ];
+  const rows: Content[][] = [];
   let repeatedPartsAdded = false;
-  return chairs.flatMap((chair) => {
-    if (!repeatedIds.has(chair.id)) return [makeChairRow(chair, lineupFirstPlaying)];
-    if (repeatedPartsAdded) return [];
-    repeatedPartsAdded = true;
-    return [repeatedPartsRow];
-  });
+  for (const chair of chairs) {
+    const pairKey = confirmedRolePlayerKey(chair);
+    if (pairKey === null || !earlierPairs.has(pairKey)) {
+      rows.push(makeChairRow(chair, lineupFirstPlaying));
+      continue;
+    }
+
+    if (!repeatedPartsAdded) {
+      rows.push([
+        {
+          text: `${repeatedChairs.map(({ role }) => role).join(', ')} — as above`,
+          font: 'Commissioner',
+          fontSize: 8,
+          color: CALL_SHEET_COLORS.ink,
+        },
+        { text: '' },
+        { text: lineupFirstPlaying, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+      ]);
+      repeatedPartsAdded = true;
+    }
+  }
+  return rows;
 }
 
 function buildLineupTable(chairs: BandPortalRosterChair[], earlierPairs: Set<string>): Content {
