@@ -88,12 +88,19 @@ function MobileOnTheDay({ data, actions }: Readonly<Pick<MobileBookingContentPro
           bandLineups={bandData?.lineups ?? []}
           bandChairs={bandData?.chairs ?? []}
           bandMembers={bandData?.members ?? []}
+          bandPortalVisibility={bandData ? booking.bandPortalVisibility.itinerary : undefined}
         />
-        <DetailsCard logistics={booking.logistics} hideWhenEmpty bandMembersEnabled={bandData !== null} />
+        <DetailsCard
+          logistics={booking.logistics}
+          hideWhenEmpty
+          bandMembersEnabled={bandData !== null}
+          bandPortalVisibility={bandData ? booking.bandPortalVisibility.logistics : undefined}
+        />
       </div>
       <BookingVenueMapWidget
         bookingId={bookingId}
         contactHref={`/admin/contacts/${booking.venue?.id ?? ''}`}
+        bandPortalVisibility={bandData ? booking.bandPortalVisibility.venue : undefined}
       />
       {bandData && (
         <div className="flex justify-end">

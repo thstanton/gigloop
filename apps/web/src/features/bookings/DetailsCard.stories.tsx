@@ -5,9 +5,9 @@ import { expect } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import { Card } from '@/components/common/Card';
 import DetailsCard from './DetailsCard';
-import type { BookingLogisticsEntry } from '@/types/api';
+import type { BookingLogisticsEntry, PortalVisibilityVerdict } from '@/types/api';
 
-/** Story-only preview of the compact indicators; production integration is deferred for review. */
+/** Visual contract approved for #1070; production wiring is demonstrated separately below. */
 function CompactIndicatorPreview({ visible, children }: { visible: boolean; children: string }) {
   const Icon = visible ? Eye : EyeOff;
   return (
@@ -130,7 +130,7 @@ export const BandFieldsVisibleWhenEnabled: Story = {
   },
 };
 
-/** Story-only layout preview for the two independent portal indicators under each detail value. */
+/** Approved design checkpoint: both portal axes remain independent under each detail value. */
 export const WithPortalIndicators: Story = {
   render: () => (
     <Card title="Details">
@@ -164,6 +164,26 @@ export const WithPortalIndicators: Story = {
     await expect(canvas.getByText('Not visible to players')).toBeVisible();
     await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
     await expect(canvas.getByText('Not visible to client')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
+  },
+};
+
+/** Production DetailsCard consumes only the band verdicts returned by the API. */
+export const BandVisibilityFromApi: Story = {
+  args: {
+    logistics: {
+      dressCode: entry('Black tie'),
+      outfits: entry('Black suits, no ties'),
+    },
+    bandPortalVisibility: {
+      dressCode: { visible: false, reason: 'not_shared' },
+      outfits: { visible: true },
+    } satisfies Record<string, PortalVisibilityVerdict>,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Black tie')).toBeVisible();
+    await expect(canvas.getByText('Not visible to players')).toBeVisible();
+    await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
     await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
   },
 };

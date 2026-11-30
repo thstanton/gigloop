@@ -8,7 +8,7 @@ import { GhostButton } from '@/components/common/GhostButton';
 import VenueCard from './VenueCard';
 import type { Contact } from '@/types/api';
 
-/** Story-only preview of the future passive indicator in the Venue card header. */
+/** Story-only preview preserving the approved checkpoint. */
 function BandPortalHeaderPreview() {
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
@@ -71,7 +71,7 @@ export const Full: Story = {
   },
 };
 
-/** Story-only layout preview; the VenueCard production header is unchanged in this checkpoint. */
+/** Approved design checkpoint for the Venue header placement. */
 export const WithBandPortalIndicator: Story = {
   render: () => (
     <Card
@@ -87,6 +87,16 @@ export const WithBandPortalIndicator: Story = {
       <p className="text-sm text-muted mt-0.5">1 Kensington Palace, London, W8 4PX</p>
     </Card>
   ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Venue')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
+    await expect(canvas.getByText('Kensington Palace')).toBeVisible();
+  },
+};
+
+/** Production VenueCard consumes the API's passive BAND verdict. */
+export const BandPortalVisibilityFromApi: Story = {
+  args: { venue: fullVenue, bandPortalVisibility: { visible: true } },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Venue')).toBeVisible();
     await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();

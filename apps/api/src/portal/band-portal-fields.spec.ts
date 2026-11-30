@@ -1,12 +1,14 @@
 import {
   mapBandPortalView,
   BAND_PORTAL_FIELDS,
+  resolveBandLogisticsVisibility,
   type BandPortalMapperInput,
 } from './band-portal-fields';
 import { BAND_MEMBER_STATUSES } from '../bookings/band-member-status';
 
 function baseInput(overrides: Partial<BandPortalMapperInput> = {}): BandPortalMapperInput {
   return {
+    hasBandPlayers: true,
     booking: { title: 'The Hartley Wedding', date: new Date('2027-06-12T00:00:00Z'), logistics: null },
     venue: null,
     sets: [],
@@ -34,6 +36,7 @@ describe('BAND_PORTAL_FIELDS shape', () => {
     expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'self')).toHaveLength(6);
     expect(BAND_PORTAL_FIELDS.every((field) => field.reason.trim().length > 0)).toBe(true);
     expect(BAND_PORTAL_FIELDS.some(({ key }) => key.toLowerCase().includes('status'))).toBe(false);
+    expect(BAND_PORTAL_FIELDS.every((field) => field.surface.length > 0)).toBe(true);
   });
 
   it('keeps member status keys and lifecycle values out of the complete projection', () => {
@@ -69,6 +72,36 @@ describe('BAND_PORTAL_FIELDS shape', () => {
       parts: [],
       firstPlayingTime: null,
     });
+  });
+});
+
+describe('resolveBandLogisticsVisibility (#1070)', () => {
+  it('matches the portal projection for fixed built-ins and custom logistics', () => {
+    expect(resolveBandLogisticsVisibility('BAND', 'outfits', { value: 'Black suits' }, true))
+      .toEqual({ visible: true });
+    expect(resolveBandLogisticsVisibility('BAND', 'dressCode', { value: 'Black tie' }, true))
+      .toEqual({ visible: false, reason: 'not_shared' });
+    expect(resolveBandLogisticsVisibility(
+      'BAND',
+      'customField1',
+      { label: 'Access code', value: '1234', shareWithBand: true },
+      true,
+    )).toEqual({ visible: true });
+    expect(resolveBandLogisticsVisibility(
+      'BAND',
+      'customField2',
+      { label: 'Private note', value: 'Organiser only', shareWithBand: false },
+      true,
+    )).toEqual({ visible: false, reason: 'not_shared' });
+  });
+
+  it('returns the no-players reason before the field-specific sharing verdict', () => {
+    expect(resolveBandLogisticsVisibility(
+      'BAND',
+      'outfits',
+      { value: 'Black suits' },
+      false,
+    )).toEqual({ visible: false, reason: 'no_players_yet' });
   });
 });
 
@@ -134,6 +167,53 @@ describe('mapBandPortalView — venue', () => {
     expect(serialised).not.toContain(venue.email);
     expect(serialised).not.toContain(venue.phone);
     expect(serialised).not.toContain(venue.equipmentAvailable);
+  });
+
+  it('does not project venue or itinerary details when only the organiser is present (#1070)', () => {
+    const view = mapBandPortalView(
+      baseInput({
+        hasBandPlayers: false,
+        venue: {
+          name: 'The Old Barn',
+          addressLine1: '1 Barn Lane',
+          addressLine2: null,
+          city: 'Bath',
+          county: null,
+          postcode: 'BA1 1AA',
+          country: 'GB',
+          latitude: 51.3813,
+          longitude: -2.359,
+          parkingInfo: 'Use the south car park.',
+          accessInfo: 'Use the side entrance.',
+        },
+        sets: [{ order: 0, label: 'Evening', startTime: '20:00', duration: 90, packageId: 'pkg1' }],
+        packages: [{ id: 'pkg1', label: 'Evening', icon: 'guitar', order: 0 }],
+        lineups: [{ id: 'lineup1', label: null, packageIds: ['pkg1'] }],
+        chairs: [{
+          id: 'chair1',
+          role: 'Guitar',
+          lineupId: 'lineup1',
+          memberId: null,
+          memberName: null,
+          memberStatus: null,
+        }],
+        booking: {
+          title: 'The Hartley Wedding',
+          date: new Date('2027-06-12T00:00:00Z'),
+          logistics: { outfits: { value: 'Black suits' } },
+        },
+      }),
+    );
+
+    expect(view.roster).toMatchObject({
+      venueName: null,
+      venueAddress: null,
+      sets: [],
+      segments: [],
+      lineups: [],
+      chairs: [],
+      logistics: [],
+    });
   });
 });
 

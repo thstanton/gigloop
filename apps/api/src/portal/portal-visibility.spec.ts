@@ -2,6 +2,7 @@ import {
   resolveContractVisibility,
   resolveMusicFormVisibility,
   resolveDocumentVisibility,
+  resolveProjectionVisibility,
   DOCUMENT_PORTAL_VISIBILITY_REASONS,
   PORTAL_AUDIENCES,
   type ContractStatus,
@@ -16,6 +17,35 @@ describe('portal-visibility authority (ADR-0054)', () => {
     it('is exactly CLIENT and BAND, in that order', () => {
       expect(PORTAL_AUDIENCES).toEqual(['CLIENT', 'BAND']);
     });
+  });
+
+  describe('resolveProjectionVisibility (#1070)', () => {
+    it('returns visible when the audience projection includes the field and players exist', () => {
+      expect(resolveProjectionVisibility('BAND', true, true)).toEqual({ visible: true });
+    });
+
+    it('returns not_shared when a field is excluded from an audience projection', () => {
+      expect(resolveProjectionVisibility('BAND', false, true)).toEqual({
+        visible: false,
+        reason: 'not_shared',
+      });
+    });
+
+    it('uses the no-players reason before the field projection verdict', () => {
+      expect(resolveProjectionVisibility('BAND', true, false)).toEqual({
+        visible: false,
+        reason: 'no_players_yet',
+      });
+      expect(resolveProjectionVisibility('BAND', false, false)).toEqual({
+        visible: false,
+        reason: 'no_players_yet',
+      });
+    });
+
+    it('does not apply the band roster gate to the client audience', () => {
+      expect(resolveProjectionVisibility('CLIENT', true, false)).toEqual({ visible: true });
+    });
+
   });
 
   describe('resolveContractVisibility', () => {
@@ -243,6 +273,14 @@ describe('portal-visibility authority (ADR-0054)', () => {
         expect(impossible.reason).toBe('until_published');
 
         expect(DOCUMENT_PORTAL_VISIBILITY_REASONS).not.toContain('until_published');
+      });
+
+      it('never admits no_players_yet — that gate belongs to band booking surfaces', () => {
+        // @ts-expect-error -- no_players_yet is not a DocumentPortalVisibilityReason
+        const impossible: DocumentPortalVisibilityVerdict = { visible: false, reason: 'no_players_yet' };
+        expect(impossible.reason).toBe('no_players_yet');
+
+        expect(DOCUMENT_PORTAL_VISIBILITY_REASONS).not.toContain('no_players_yet');
       });
     });
 

@@ -21,6 +21,7 @@ const baseBooking: BookingDetail = {
   activeContract: null, portalToken: 'tok_abc',
   hasMusicFormConfig: false, hasMusicFormResponse: false,
   portalVisibility: { contract: null, musicForm: null },
+  bandPortalVisibility: { itinerary: { visible: false, reason: 'no_players_yet' }, venue: null, logistics: {} },
   band: { lineups: [], chairs: [], members: [] },
   seriesId: null, series: null,
   logistics: null,

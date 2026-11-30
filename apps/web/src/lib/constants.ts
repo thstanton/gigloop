@@ -601,16 +601,28 @@ export const REMINDER_CONCERN_ORDER: ReminderConcern[] = REMINDER_CONCERNS.map((
 export const REMINDER_CONCERN_LABELS = column(REMINDER_CONCERNS, 'label');
 
 // The muted "Not visible …" hint copy for each portal-visibility ReasonCode (ADR-0054). The API
-// returns the stable ReasonCode; this is the only place the English lives. The visible state needs
-// no map — it is always "Visible on Client Portal".
-export const PORTAL_VISIBILITY_REASON_COPY: Record<PortalVisibilityReason, string> = {
-  until_sent:      'Not visible until sent',
-  until_published: 'Not visible until published',
-  voided:          'Not visible — voided',
-  not_shared:      'Not visible to client',
-  cancelled:       'Not visible — cancelled',
-  other_booking:   'Not visible — belongs to the series',
-};
+// returns the stable ReasonCode; this ordered table is the only place the English lives, and both
+// audience maps are derived from it.
+const PORTAL_VISIBILITY_REASON_COPY_ROWS = [
+  { value: 'until_sent', client: 'Not visible until sent', band: 'Not visible until sent' },
+  { value: 'until_published', client: 'Not visible until published', band: 'Not visible until published' },
+  { value: 'voided', client: 'Not visible — voided', band: 'Not visible — voided' },
+  { value: 'not_shared', client: 'Not visible to client', band: 'Not visible to players' },
+  { value: 'cancelled', client: 'Not visible — cancelled', band: 'Not visible — cancelled' },
+  { value: 'other_booking', client: 'Not visible — belongs to the series', band: 'Not visible — belongs to another booking' },
+  { value: 'no_players_yet', client: 'Not visible — no players yet', band: 'Not visible — no players yet' },
+] as const satisfies readonly {
+  value: PortalVisibilityReason;
+  client: string;
+  band: string;
+}[];
+
+export type _PortalVisibilityReasonCoverage = AssertNever<
+  Exclude<PortalVisibilityReason, (typeof PORTAL_VISIBILITY_REASON_COPY_ROWS)[number]['value']>
+>;
+
+export const PORTAL_VISIBILITY_REASON_COPY = column(PORTAL_VISIBILITY_REASON_COPY_ROWS, 'client');
+export const BAND_PORTAL_VISIBILITY_REASON_COPY = column(PORTAL_VISIBILITY_REASON_COPY_ROWS, 'band');
 
 // Portal theme choices, in display order. Consumed by the shared branding controls
 // (features/portal/BrandingControls) and anywhere a theme needs labelling.

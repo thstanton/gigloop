@@ -3,17 +3,8 @@ import { Eye, EyeOff } from 'lucide-react';
 import { expect, within } from 'storybook/test';
 import { PortalVisibility } from './PortalVisibility';
 
-/**
- * Story-only visual mock for the approved compact variant. Production sizing and the new
- * no-players verdict are deliberately not implemented in this checkpoint.
- */
-function CompactIndicatorPreview({
-  visible,
-  label,
-}: {
-  visible: boolean;
-  label: string;
-}) {
+/** Story-only preview preserving the approved checkpoint while production behaviour is wired in. */
+function CompactIndicatorPreview({ visible, label }: { visible: boolean; label: string }) {
   const Icon = visible ? Eye : EyeOff;
   return (
     <span className={`inline-flex items-center gap-1 text-xs ${visible ? 'font-semibold text-primary' : 'text-muted'}`}>
@@ -64,14 +55,14 @@ export const VisibleAndHidden: Story = {
   },
 };
 
-/** Design checkpoint: compact client and band states, not wired to the production component yet. */
+/** The approved compact variant preserves separate labels and audience-specific hidden copy. */
 export const CompactStates: Story = {
   render: () => (
     <div className="flex flex-col gap-2">
-      <CompactIndicatorPreview visible label="Visible on Client Portal" />
-      <CompactIndicatorPreview visible={false} label="Not visible to client" />
-      <CompactIndicatorPreview visible label="Visible on Band Portal" />
-      <CompactIndicatorPreview visible={false} label="Not visible to players" />
+      <PortalVisibility visible label="Visible on Client Portal" size="compact" />
+      <PortalVisibility visible={false} reason="not_shared" size="compact" />
+      <PortalVisibility visible label="Visible on Band Portal" audience="BAND" size="compact" />
+      <PortalVisibility visible={false} reason="not_shared" audience="BAND" size="compact" />
     </div>
   ),
   play: async ({ canvas }) => {
@@ -79,10 +70,11 @@ export const CompactStates: Story = {
     await expect(canvas.getByText('Not visible to client')).toBeVisible();
     await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
     await expect(canvas.getByText('Not visible to players')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toHaveClass('text-xs');
   },
 };
 
-/** The band-portal verdict is withheld when no players are on the booking. */
+/** Approved design checkpoint: the no-player gate is independent from client visibility. */
 export const NoPlayersYet: Story = {
   render: () => (
     <div className="flex flex-col gap-2">
@@ -92,6 +84,20 @@ export const NoPlayersYet: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
+    await expect(canvas.getByText('Not visible — no players yet')).toBeVisible();
+  },
+};
+
+/** Production component rendering of the API's new no-player reason. */
+export const NoPlayersYetFromApi: Story = {
+  args: {
+    visible: false,
+    reason: 'no_players_yet',
+    audience: 'BAND',
+    label: 'Visible on Band Portal',
+    size: 'compact',
+  },
+  play: async ({ canvas }) => {
     await expect(canvas.getByText('Not visible — no players yet')).toBeVisible();
   },
 };

@@ -3,13 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import { Pencil } from 'lucide-react';
 import { VenueMapWidget } from '@/components/common/VenueMapWidget';
 import { GhostButton } from '@/components/common/GhostButton';
+import { PortalVisibility } from '@/components/common/PortalVisibility';
 import { useBooking } from '@/lib/hooks/useBooking';
 import { apiGet } from '@/lib/api';
-import type { TravelTimeResponse, UserProfile } from '@/types/api';
+import type { PortalVisibilityVerdict, TravelTimeResponse, UserProfile } from '@/types/api';
 
 interface BookingVenueMapWidgetProps {
   bookingId: string;
   contactHref: string;
+  bandPortalVisibility?: PortalVisibilityVerdict | null;
 }
 
 // Prefer a freshly-fetched travel time; otherwise fall back to the value snapshotted on the
@@ -27,7 +29,11 @@ export function resolveBookingTravelTime(
   return null;
 }
 
-export function BookingVenueMapWidget({ bookingId, contactHref }: BookingVenueMapWidgetProps) {
+export function BookingVenueMapWidget({
+  bookingId,
+  contactHref,
+  bandPortalVisibility,
+}: BookingVenueMapWidgetProps) {
   const [, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -58,14 +64,24 @@ export function BookingVenueMapWidget({ bookingId, contactHref }: BookingVenueMa
       showHeader={true}
       cardTitle="Venue"
       cardAction={
-        <GhostButton
-          variant="primary"
-          size="xs"
-          icon={<Pencil size={13} />}
-          onClick={() => setSearchParams({ sheet: 'venueTweak' })}
-        >
-          Edit
-        </GhostButton>
+        <div className="flex items-center gap-2">
+          {bandPortalVisibility && (
+            <PortalVisibility
+              {...bandPortalVisibility}
+              audience="BAND"
+              label="Visible on Band Portal"
+              size="compact"
+            />
+          )}
+          <GhostButton
+            variant="primary"
+            size="xs"
+            icon={<Pencil size={13} />}
+            onClick={() => setSearchParams({ sheet: 'venueTweak' })}
+          >
+            Edit
+          </GhostButton>
+        </div>
       }
       contactHref={contactHref}
       travelTime={travelTime}

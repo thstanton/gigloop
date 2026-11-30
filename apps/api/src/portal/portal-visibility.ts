@@ -59,6 +59,7 @@ export const PORTAL_VISIBILITY_REASONS = [
   'not_shared',
   'cancelled',
   'other_booking',
+  'no_players_yet',
 ] as const;
 
 export type PortalVisibilityReason = (typeof PORTAL_VISIBILITY_REASONS)[number];
@@ -66,6 +67,23 @@ export type PortalVisibilityReason = (typeof PORTAL_VISIBILITY_REASONS)[number];
 export interface PortalVisibilityVerdict {
   visible: boolean;
   reason?: PortalVisibilityReason;
+}
+
+/**
+ * Visibility of a field in an audience's declared portal projection. For BAND, no external player
+ * means there is nobody to receive the projection, so this is the outermost gate and takes
+ * precedence over whether a particular field is projected. Both the band renderer and organiser
+ * indicators use this resolver (ADR-0084 §6).
+ */
+export function resolveProjectionVisibility(
+  audience: PortalAudience,
+  projected: boolean,
+  hasBandPlayers: boolean,
+): PortalVisibilityVerdict {
+  if (isBandAudience(audience) && !hasBandPlayers) {
+    return { visible: false, reason: 'no_players_yet' };
+  }
+  return projected ? { visible: true } : { visible: false, reason: 'not_shared' };
 }
 
 /**

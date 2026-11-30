@@ -508,6 +508,7 @@ describe('DocumentsService.generateCallSheetPdfBuffer / generateAndStoreCallShee
     sets: [],
     packages: [],
     lineups: [],
+    bandMembers: [{ isSelf: false }],
     bandChairs: [
       { id: 'chair-1', role: 'Vocals', lineupId: 'l1', memberId: 'm1', member: { contact: { name: 'Dave' } } },
       { id: 'chair-2', role: 'Bass', lineupId: 'l1', memberId: null, member: null },

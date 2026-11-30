@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOOKING_STATUS_LABELS,
+  BAND_PORTAL_VISIBILITY_REASON_COPY,
   BAND_MEMBER_ANSWER_GROUP,
   BAND_MEMBER_ANSWER_GROUP_ORDER,
   BAND_MEMBER_STATUS_ORDER,
@@ -25,6 +26,7 @@ import {
   MUSICIAN_FIGURE_DARK,
   MUSICIAN_FIGURE_ORDER,
   PACKAGE_ICON_MAP,
+  PORTAL_VISIBILITY_REASON_COPY,
   PINNED_QUICK_ACTIONS,
   QUICK_ACTIONS,
   QUICK_ACTION_COMMANDS,
@@ -326,5 +328,24 @@ describe('band member answer groups', () => {
     expect(new Set(BAND_MEMBER_ANSWER_GROUP_ORDER).size).toBe(BAND_MEMBER_ANSWER_GROUP_ORDER.length);
     expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toEqual(expectedOrder);
     expect(BAND_MEMBER_ANSWER_GROUP_ORDER).toHaveLength(groupsInStatusOrder.length);
+  });
+});
+
+describe('portal visibility reason copy', () => {
+  it('covers both audience maps with unique, non-empty reason keys and copy', () => {
+    const clientReasons = Object.keys(PORTAL_VISIBILITY_REASON_COPY);
+    const bandReasons = Object.keys(BAND_PORTAL_VISIBILITY_REASON_COPY);
+
+    expect(clientReasons).toHaveLength(7);
+    expect(new Set(clientReasons).size).toBe(clientReasons.length);
+    expect(bandReasons).toEqual(clientReasons);
+    for (const [reason, copy] of Object.entries(PORTAL_VISIBILITY_REASON_COPY)) {
+      expect(reason.trim()).toBeTruthy();
+      expect(copy.trim()).toBeTruthy();
+    }
+    for (const [reason, copy] of Object.entries(BAND_PORTAL_VISIBILITY_REASON_COPY)) {
+      expect(reason.trim()).toBeTruthy();
+      expect(copy.trim()).toBeTruthy();
+    }
   });
 });

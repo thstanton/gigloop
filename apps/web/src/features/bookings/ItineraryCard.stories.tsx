@@ -8,7 +8,7 @@ import { GhostButton } from '@/components/common/GhostButton';
 import ItineraryCard from './ItineraryCard';
 import type { BookingBandChair, BookingBandMember, BookingLineup, BookingLogisticsEntry, BookingPackageSummary, PerformanceSet } from '@/types/api';
 
-/** Story-only compact header preview; authority and production component wiring are not implemented. */
+/** Visual contract approved for #1070; production wiring is demonstrated separately below. */
 function PortalIndicatorPreview({ visible, children }: { visible: boolean; children: string }) {
   const Icon = visible ? Eye : EyeOff;
   return (
@@ -348,7 +348,7 @@ export const WithTimeNotes: Story = {
   },
 };
 
-/** Story-only header composition with separate client- and band-portal visibility axes. */
+/** Approved design checkpoint: the two audience badges remain separate in the Itinerary header. */
 export const HeaderPortalIndicators: Story = {
   render: () => (
     <Card
@@ -371,6 +371,21 @@ export const HeaderPortalIndicators: Story = {
     await expect(canvas.getByText('Itinerary')).toBeVisible();
     await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
     await expect(canvas.getByText('Not visible to players')).toBeVisible();
+    await expect(canvas.getByText('Ceremony (45 min)')).toBeVisible();
+  },
+};
+
+/** Production ItineraryCard consumes the API's passive BAND verdict. */
+export const HeaderBandVisibilityFromApi: Story = {
+  args: {
+    logistics: fullLogistics,
+    sets: setsWithStartTimes,
+    packages,
+    bandPortalVisibility: { visible: true },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Itinerary')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
     await expect(canvas.getByText('Ceremony (45 min)')).toBeVisible();
   },
 };

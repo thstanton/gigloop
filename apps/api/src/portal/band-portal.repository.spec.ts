@@ -9,6 +9,9 @@ import { PrismaService } from '../prisma/prisma.service';
 
 function makePrisma() {
   const prisma = {
+    booking: {
+      findUnique: jest.fn(),
+    },
     bookingBandMember: {
       updateMany: jest.fn(),
     },
@@ -114,5 +117,22 @@ describe('bandPortalMemberSelect', () => {
   it('selects the viewer contact id for the stable booking+contact calendar UID', () => {
     expect(bandPortalMemberSelect.contactId).toBe(true);
     expect(bandPortalMemberSelect).not.toHaveProperty('bandPortalToken');
+  });
+});
+
+describe('BandPortalRepository.findBookingForBandPortal', () => {
+  it('selects only the self marker for all non-removed members to decide whether players exist', async () => {
+    const prisma = makePrisma();
+    prisma.booking.findUnique.mockResolvedValue({ bandMembers: [{ isSelf: false }] });
+    const repo = new BandPortalRepository(prisma as unknown as PrismaService);
+
+    await repo.findBookingForBandPortal('booking-1');
+
+    expect(prisma.booking.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'booking-1' },
+      select: expect.objectContaining({
+        bandMembers: { where: { removedAt: null }, select: { isSelf: true } },
+      }),
+    }));
   });
 });

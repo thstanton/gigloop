@@ -98,10 +98,19 @@ function DesktopBookingMainColumn({ data, actions }: Readonly<{ data: DesktopBoo
               bandLineups={bandData?.lineups ?? []}
               bandChairs={bandData?.chairs ?? []}
               bandMembers={bandData?.members ?? []}
+              bandPortalVisibility={bandData ? booking.bandPortalVisibility.itinerary : undefined}
             />
-            <DetailsCard logistics={booking.logistics} bandMembersEnabled={bandData !== null} />
+            <DetailsCard
+              logistics={booking.logistics}
+              bandMembersEnabled={bandData !== null}
+              bandPortalVisibility={bandData ? booking.bandPortalVisibility.logistics : undefined}
+            />
           </div>
-          <BookingVenueMapWidget bookingId={bookingId} contactHref={`/admin/contacts/${booking.venue?.id ?? ''}`} />
+          <BookingVenueMapWidget
+            bookingId={bookingId}
+            contactHref={`/admin/contacts/${booking.venue?.id ?? ''}`}
+            bandPortalVisibility={bandData ? booking.bandPortalVisibility.venue : undefined}
+          />
           {!booking.venue && <InlineVenueAdd />}
           <MusicFormSection
             booking={booking}

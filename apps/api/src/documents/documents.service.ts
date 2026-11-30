@@ -507,11 +507,13 @@ export class DocumentsService {
         packages: { select: packageSelect, orderBy: { order: 'asc' } },
         lineups: { select: bandPortalLineupSelect, orderBy: { createdAt: 'asc' } },
         bandChairs: { select: bandPortalChairSelect, orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
+        bandMembers: { where: { removedAt: null }, select: { isSelf: true } },
       },
     });
     if (!booking) throw new NotFoundException('Booking not found');
 
     const roster = buildRosterView({
+      hasBandPlayers: booking.bandMembers.some((bandMember) => !bandMember.isSelf),
       booking: { title: booking.title, date: booking.date, logistics: booking.logistics },
       venue: booking.venue,
       sets: booking.sets,
