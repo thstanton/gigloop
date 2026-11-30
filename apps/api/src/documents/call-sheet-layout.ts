@@ -1,6 +1,7 @@
 import type { Content, ContentTable } from 'pdfmake/interfaces';
 import type { BandPortalLogisticsEntry, BandPortalRosterChair, BandPortalRosterLineup } from '../portal/band-portal-fields';
 import { toCallSheetDayAnchor, type CallSheetDayAnchor, type CallSheetPdfData } from './call-sheet-document';
+import { parseTimeToMinutes } from '../common/time';
 
 export const CALL_SHEET_COLORS = {
   primary: '#234d3a',
@@ -32,11 +33,6 @@ function sectionHeading(label: string, ruleWidth: number): Content {
   };
 }
 
-function asMinutes(value: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value);
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-}
-
 function buildRunningOrder(data: CallSheetPdfData): Content {
   const packageById = new Map(data.segments.map((segment) => [segment.id, segment]));
   const rows: Array<{ time: string; minutes: number | null; order: number; item: Content }> = [
@@ -45,7 +41,7 @@ function buildRunningOrder(data: CallSheetPdfData): Content {
       .filter((anchor): anchor is CallSheetDayAnchor => anchor !== null)
       .map((anchor, index) => ({
         time: anchor.startTime,
-        minutes: asMinutes(anchor.startTime),
+        minutes: parseTimeToMinutes(anchor.startTime),
         order: -3 + index,
         item: { text: anchor.label, font: 'Commissioner', fontSize: 8 } satisfies Content,
       })),
@@ -58,7 +54,7 @@ function buildRunningOrder(data: CallSheetPdfData): Content {
       const itemRuns = itemLabel === packageLabel ? [] : [{ text: itemLabel }];
       return {
         time: set.startTime ?? '—',
-        minutes: set.startTime ? asMinutes(set.startTime) : null,
+        minutes: set.startTime ? parseTimeToMinutes(set.startTime) : null,
         order: set.order,
         item: {
           text: [...packageRun, ...itemRuns, { text: ` (${set.duration} min)`, color: CALL_SHEET_COLORS.muted }],
@@ -108,8 +104,8 @@ function lineupName(lineup: BandPortalRosterLineup, partCount: number): string {
 function firstPlaying(chairs: BandPortalRosterChair[]): string {
   return chairs
     .flatMap((chair) => chair.callTimes.map(({ startTime }) => startTime))
-    .filter((time) => asMinutes(time) !== null)
-    .sort((a, b) => (asMinutes(a) ?? 0) - (asMinutes(b) ?? 0))[0] ?? '—';
+    .filter((time) => parseTimeToMinutes(time) !== null)
+    .sort((a, b) => (parseTimeToMinutes(a) ?? 0) - (parseTimeToMinutes(b) ?? 0))[0] ?? '—';
 }
 
 function makeChairRow(chair: BandPortalRosterChair, lineupFirstPlaying: string): Content[] {
@@ -122,12 +118,38 @@ function makeChairRow(chair: BandPortalRosterChair, lineupFirstPlaying: string):
   ];
 }
 
-function makeLineupRows(chairs: BandPortalRosterChair[]): Content[][] {
-  const lineupFirstPlaying = firstPlaying(chairs);
-  return chairs.map((chair) => makeChairRow(chair, lineupFirstPlaying));
+function confirmedRolePlayerKey(chair: BandPortalRosterChair): string | null {
+  return chair.memberName ? JSON.stringify([chair.role, chair.memberName]) : null;
 }
 
-function buildLineupTable(chairs: BandPortalRosterChair[]): Content {
+function makeLineupRows(chairs: BandPortalRosterChair[], earlierPairs: Set<string>): Content[][] {
+  const lineupFirstPlaying = firstPlaying(chairs);
+  const repeatedChairs = chairs.filter((chair) => {
+    const pairKey = confirmedRolePlayerKey(chair);
+    return pairKey !== null && earlierPairs.has(pairKey);
+  });
+  const repeatedIds = new Set(repeatedChairs.map(({ id }) => id));
+  const repeatedPartsRow: Content[] = [
+    {
+      text: `${repeatedChairs.map(({ role }) => role).join(', ')} — as above`,
+      colSpan: 2,
+      font: 'Commissioner',
+      fontSize: 8,
+      color: CALL_SHEET_COLORS.ink,
+    },
+    { text: '' },
+    { text: lineupFirstPlaying, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+  ];
+  let repeatedPartsAdded = false;
+  return chairs.flatMap((chair) => {
+    if (!repeatedIds.has(chair.id)) return [makeChairRow(chair, lineupFirstPlaying)];
+    if (repeatedPartsAdded) return [];
+    repeatedPartsAdded = true;
+    return [repeatedPartsRow];
+  });
+}
+
+function buildLineupTable(chairs: BandPortalRosterChair[], earlierPairs: Set<string>): Content {
   return {
     table: {
       widths: ['*', '*', 48],
@@ -137,7 +159,7 @@ function buildLineupTable(chairs: BandPortalRosterChair[]): Content {
           { text: 'PLAYER', style: 'tableHeader' },
           { text: 'First playing', style: 'tableHeader' },
         ],
-        ...makeLineupRows(chairs),
+        ...makeLineupRows(chairs, earlierPairs),
       ],
     },
     layout: {
@@ -155,6 +177,7 @@ function buildLineupTable(chairs: BandPortalRosterChair[]): Content {
 
 function buildLineupTables(data: CallSheetPdfData): Content[] {
   const chairById = new Map(data.chairs.map((chair) => [chair.id, chair]));
+  const earlierPairs = new Set<string>();
   return data.lineups.flatMap((lineup) => {
     const chairs = lineup.chairIds
       .map((chairId) => chairById.get(chairId))
@@ -170,7 +193,12 @@ function buildLineupTables(data: CallSheetPdfData): Content[] {
       color: CALL_SHEET_COLORS.ink,
       margin: [0, 4, 0, 5],
     };
-    return [heading, buildLineupTable(chairs)];
+    const table = buildLineupTable(chairs, earlierPairs);
+    for (const chair of chairs) {
+      const pairKey = confirmedRolePlayerKey(chair);
+      if (pairKey) earlierPairs.add(pairKey);
+    }
+    return [heading, table];
   });
 }
 

@@ -231,6 +231,7 @@ describe('call sheet document definition shape', () => {
     expect(allText).toContain('Drinks & Wedding breakfast · Trio');
     expect(allText).toContain('20:00');
     expect(allText).toContain('Saturday 14 November');
+    expect(allText).not.toContain('— as above');
   });
 
   it('prints one earliest scheduled time per lineup, shared across every part row', () => {
@@ -270,12 +271,17 @@ describe('call sheet document definition shape', () => {
     expect(allText).toContain('+44 7700 900123');
   });
 
-  it('keeps every projected roster part when a confirmed player holds multiple packages', () => {
-    const repeatedLineupData: CallSheetPdfData = {
+  it('collapses repeated confirmed role/player pairs from earlier lineups', () => {
+    const repeatedLineupFixture: CallSheetPdfData = {
       ...callSheetWeddingFixture,
       lineups: [
         ...callSheetWeddingFixture.lineups,
-        { id: 'repeat', label: 'Evening trio', packageLabels: ['Late set'], chairIds: ['repeat-keys', 'repeat-bass', 'repeat-sax'] },
+        {
+          id: 'repeat',
+          label: 'Evening trio',
+          packageLabels: ['Late set'],
+          chairIds: ['repeat-keys', 'repeat-bass', 'repeat-sax'],
+        },
       ],
       chairs: [
         ...callSheetWeddingFixture.chairs,
@@ -284,10 +290,88 @@ describe('call sheet document definition shape', () => {
         { id: 'repeat-sax', role: 'Sax', memberName: 'Taylor Reed', callTimes: [] },
       ],
     };
-    const allText = collectText(buildCallSheetDefinition(repeatedLineupData).content);
+    const allText = collectText(buildCallSheetDefinition(repeatedLineupFixture).content);
 
-    expect(allText).not.toContain('Keys, Bass, Sax — as above');
-    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(3);
+    expect(allText).toContain('Keys, Bass, Sax — as above');
+    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(2);
+    expect(allText.filter((text) => text === 'Jamie Park')).toHaveLength(2);
+    expect(allText.filter((text) => text === 'Taylor Reed')).toHaveLength(2);
+  });
+
+  it('keeps distinct parts and tbc rows while showing the later lineup first-playing time', () => {
+    const repeatedLineupFixture: CallSheetPdfData = {
+      ...callSheetWeddingFixture,
+      lineups: [
+        ...callSheetWeddingFixture.lineups,
+        {
+          id: 'late-set',
+          label: 'Late set lineup',
+          packageLabels: ['Late set'],
+          chairIds: [
+            'repeat-keys',
+            'repeat-bass',
+            'repeat-sax',
+            'distinct-vocals',
+            'distinct-keys',
+            'repeat-guitar',
+            'repeat-drums',
+          ],
+        },
+      ],
+      chairs: [
+        ...callSheetWeddingFixture.chairs,
+        {
+          id: 'repeat-keys',
+          role: 'Keys',
+          memberName: 'Morgan Lee',
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'repeat-bass',
+          role: 'Bass',
+          memberName: 'Jamie Park',
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'repeat-sax',
+          role: 'Sax',
+          memberName: 'Taylor Reed',
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'distinct-vocals',
+          role: 'Vocals',
+          memberName: 'Morgan Lee',
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'distinct-keys',
+          role: 'Keys',
+          memberName: 'Casey Gray',
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'repeat-guitar',
+          role: 'Guitar',
+          memberName: null,
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+        {
+          id: 'repeat-drums',
+          role: 'Drums',
+          memberName: null,
+          callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
+        },
+      ],
+    };
+    const allText = collectText(buildCallSheetDefinition(repeatedLineupFixture).content);
+
+    expect(allText).toContain('Keys, Bass, Sax — as above');
+    expect(allText.filter((text) => text === 'Keys')).toHaveLength(3);
+    expect(allText.filter((text) => text === 'Vocals')).toHaveLength(2);
+    expect(allText).toContain('Casey Gray');
+    expect(allText.filter((text) => text === 'tbc')).toHaveLength(4);
+    expect(allText.filter((text) => text === '18:00')).toHaveLength(5);
   });
 
   it('marks unconfirmed players as tbc and excludes fee/status data and retired copy', () => {
