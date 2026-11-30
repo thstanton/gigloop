@@ -16,12 +16,14 @@ const RESPONDABLE_STATUSES = BAND_MEMBER_STATUSES.filter(canRespondToBandInvite)
 // is defence in depth alongside band-portal-fields.ts's field-by-field mapper.
 
 // The token's own member row — the only query in this module allowed to select `sessionFee`.
+// `contactId` is used only to build the stable calendar UID and never reaches the portal projection.
 // `status` is also read on roster members below, but only as an internal name-filter input; neither
 // roster status nor another member's fee/token crosses the projection. `removedAt: null` makes an
 // unknown or removed token's link 404 identically (ADR-0072 §5): the service treats both as "not found".
 export const bandPortalMemberSelect = {
   id: true,
   bookingId: true,
+  contactId: true,
   status: true,
   sessionFee: true,
 } as const;

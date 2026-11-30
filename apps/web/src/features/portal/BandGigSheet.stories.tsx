@@ -249,6 +249,7 @@ export const Default: Story = {
     await expect(canvas.getByText('First playing at 17:30 · finish 23:00')).toBeVisible();
     await expect(canvas.getByText('Your fee: £150')).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Call sheet' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Add to calendar' })).toBeVisible();
     await expect(canvas.getByText('Arrive')).toBeVisible();
     await expect(canvas.getByText('Soundcheck')).toBeVisible();
     await expect(canvas.getByText('Finish')).toBeVisible();
@@ -340,6 +341,7 @@ export const Cancelled: Story = {
   args: { data: CANCELLED_DATA },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('This gig has been cancelled.')).toBeVisible();
+    await expect(canvas.queryByRole('link', { name: 'Add to calendar' })).not.toBeInTheDocument();
     expect(canvas.queryByText('Band')).not.toBeInTheDocument();
     expect(canvas.queryByText('Can you play this gig?')).not.toBeInTheDocument();
   },
