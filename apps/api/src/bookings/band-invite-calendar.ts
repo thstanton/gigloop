@@ -20,6 +20,10 @@ export interface BandInviteCalendarInput {
   packages: Array<{ id: string; order: number }>;
   playedPackageIds: string[];
   sets: CalendarSet[];
+  /** A whole-booking finish anchor overrides the final played-set end when supplied. */
+  eventFinishTime?: string | null;
+  /** Portal downloads use a concise, player-specific description instead of the invite copy. */
+  description?: string;
   generatedAt?: Date;
 }
 
@@ -86,8 +90,10 @@ function eventTimes(input: BandInviteCalendarInput): { start: number; end: numbe
 
   const start = Math.min(...timedSets.map((set) => set.start));
   // Packages are a grouping convenience, not a chronological boundary (their sets can interleave
-  // in the running order). End at the latest finish among the segments this member actually plays.
-  let end = Math.max(...timedSets.map((set) => set.start + Math.max(set.duration, 0)));
+  // in the running order). Use the whole-booking finish anchor when supplied; otherwise end at the
+  // latest finish among the segments this member actually plays.
+  const eventFinish = timeMinutes(input.eventFinishTime ?? null);
+  let end = eventFinish ?? Math.max(...timedSets.map((set) => set.start + Math.max(set.duration, 0)));
   while (end <= start) end += 24 * 60;
 
   return { start, end };
@@ -101,7 +107,7 @@ export function buildBandInviteCalendar(input: BandInviteCalendarInput): string 
   const organizerContact = input.musicianEmail
     ? `Contact: ${input.musicianName} (${input.musicianEmail})`
     : `Contact: ${input.musicianName}`;
-  const description = [
+  const description = input.description ?? [
     `Band portal: ${input.portalUrl}`,
     organizerContact,
     ...(input.setsSchedule ? [`Performance schedule:\n${input.setsSchedule}`] : []),

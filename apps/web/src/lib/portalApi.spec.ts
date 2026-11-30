@@ -16,4 +16,11 @@ describe('getPortalDownloadUrl', () => {
     expect(url).toBe(`${API_BASE_URL}/booking/portal-token/documents/document-id`);
     expect(url).not.toMatch(/^\/api\//);
   });
+
+  it('builds the band calendar download URL against the configured API base', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', API_BASE_URL);
+    const { getBandCalendarUrl } = await import('./portalApi');
+
+    expect(getBandCalendarUrl('member-token')).toBe(`${API_BASE_URL}/band/member-token/calendar.ics`);
+  });
 });

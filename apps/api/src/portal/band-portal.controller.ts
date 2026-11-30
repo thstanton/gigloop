@@ -52,4 +52,18 @@ export class BandPortalController {
     const buffer = await this.service.getCallSheetPdfBuffer(token);
     res.end(buffer);
   }
+
+  // The player's calendar entry uses the same booking+contact UID as the invitation's attachment,
+  // so saving it updates that event instead of duplicating it.
+  @Get('calendar.ics')
+  @Header('Content-Type', 'text/calendar; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="band-calendar.ics"')
+  @ApiResponse({ status: 200, description: 'Player-specific iCalendar event, generated on demand' })
+  @ApiResponse({ status: 404, description: 'Unknown or removed band member token, or the booking is cancelled' })
+  @ApiResponse({ status: 500, description: 'Calendar download is not configured' })
+  async downloadCalendar(@Param('token') token: string, @Res() res: Response) {
+    assertEnabled();
+    const calendar = await this.service.getCalendarIcs(token);
+    res.end(calendar, 'utf8');
+  }
 }
