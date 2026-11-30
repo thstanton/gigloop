@@ -132,6 +132,7 @@ export const BandFieldsVisibleWhenEnabled: Story = {
 
 /** Band-only detail indicators: one field excluded from the projection and one included. */
 export const WithBandIndicators: Story = {
+  args: { logistics: withBandFields, bandMembersEnabled: true },
   render: () => (
     <Card title="Details">
       <div>

@@ -73,6 +73,7 @@ export const Full: Story = {
 
 /** Approved design checkpoint for the Venue header placement. */
 export const WithBandPortalIndicator: Story = {
+  args: { venue: fullVenue },
   render: () => (
     <Card
       title="Venue"
