@@ -177,11 +177,12 @@ function buildLineupTable(chairs: BandPortalRosterChair[], earlierPairs: Set<str
 function buildLineupTables(data: CallSheetPdfData): Content[] {
   const chairById = new Map(data.chairs.map((chair) => [chair.id, chair]));
   const earlierPairs = new Set<string>();
-  return data.lineups.flatMap((lineup) => {
+  const content: Content[] = [];
+  for (const lineup of data.lineups) {
     const chairs = lineup.chairIds
       .map((chairId) => chairById.get(chairId))
       .filter((chair): chair is BandPortalRosterChair => chair !== undefined);
-    if (chairs.length === 0) return [];
+    if (chairs.length === 0) continue;
 
     const packageHeading = lineup.packageLabels.length ? lineup.packageLabels.join(' & ') : 'The gig';
     const heading: Content = {
@@ -193,12 +194,13 @@ function buildLineupTables(data: CallSheetPdfData): Content[] {
       margin: [0, 4, 0, 5],
     };
     const table = buildLineupTable(chairs, earlierPairs);
+    content.push(heading, table);
     for (const chair of chairs) {
       const pairKey = confirmedRolePlayerKey(chair);
       if (pairKey) earlierPairs.add(pairKey);
     }
-    return [heading, table];
-  });
+  }
+  return content;
 }
 
 function onTheDayRows(data: CallSheetPdfData): Content[][] {

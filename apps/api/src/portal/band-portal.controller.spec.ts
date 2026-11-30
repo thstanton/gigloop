@@ -102,7 +102,7 @@ describe('BandPortalController', () => {
         res as unknown as Parameters<BandPortalController['downloadCalendar']>[1],
       );
       expect(service.getCalendarIcs).toHaveBeenCalledWith('token');
-      expect(res.end).toHaveBeenCalledWith('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n');
+      expect(res.end).toHaveBeenCalledWith('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', 'utf8');
     });
   });
 });

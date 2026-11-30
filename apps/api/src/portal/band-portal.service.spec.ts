@@ -135,7 +135,7 @@ describe('BandPortalService.getBandPortalData', () => {
       sessionFee: '150.00',
       ownChairIds: ['chair-1'],
       parts: [{ role: 'Sax', packageLabels: ['Drinks'] }],
-      firstPlayingTime: null,
+      firstPlayingTime: '18:00',
     });
     expect(result.roster.chairs).toEqual([
       { id: 'chair-1', role: 'Sax', memberName: 'Dave', callTimes: [] },
@@ -162,6 +162,7 @@ describe('BandPortalService.getBandPortalData', () => {
         sets: [],
         packages: [],
         lineups: [],
+        bandMembers: [{ isSelf: false }],
         bandChairs: [
           {
             id: 'chair-invited',
