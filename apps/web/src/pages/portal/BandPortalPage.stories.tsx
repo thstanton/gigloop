@@ -28,10 +28,12 @@ const DATA: BandPortalData = {
     logistics: [],
   },
   self: {
-    responseMessage: "You've confirmed you're playing this gig.",
+    responseMessage: "You're confirmed for this gig.",
     canRespond: false,
     sessionFee: '150.00',
     ownChairIds: ['chair-sax'],
+    parts: [{ role: 'Saxophone', packageLabels: [] }],
+    firstPlayingTime: null,
   },
 };
 

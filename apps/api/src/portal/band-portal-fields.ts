@@ -82,9 +82,14 @@ export interface BandPortalRosterView {
 }
 
 export type BandPortalResponseMessage =
-  | 'Are you in for this gig?'
-  | "You've confirmed you're playing this gig."
-  | "You've declined this gig.";
+  | 'Can you play this gig?'
+  | "You're confirmed for this gig."
+  | "You said you can't make this one.";
+
+export interface BandPortalSelfPart {
+  role: string;
+  packageLabels: string[];
+}
 
 // What the token's own member sees about themselves. Persisted status is converted to plain-language
 // copy and a response affordance; the lifecycle value itself never reaches the projection.
@@ -95,6 +100,10 @@ export interface BandPortalSelfView {
   sessionFee: string | null;
   /** This member's own chair ids, for portal highlighting — never a member/contact id. */
   ownChairIds: string[];
+  /** The parts this player is assigned to, with the packages each part plays. */
+  parts: BandPortalSelfPart[];
+  /** Earliest timed set across the packages this player's lineups play. */
+  firstPlayingTime: string | null;
 }
 
 export interface BandPortalView {
@@ -124,6 +133,8 @@ const SELF_FIELD_KEYS = [
   'canRespond',
   'sessionFee',
   'ownChairIds',
+  'parts',
+  'firstPlayingTime',
 ] as const satisfies readonly (keyof BandPortalSelfView)[];
 
 // Compile-time coverage, both directions, per scope (CLAUDE.md's one-declaration-per-vocabulary
@@ -244,9 +255,9 @@ function buildRosterLineups(
 }
 
 function buildResponseMessage(status: BandMemberStatus): BandPortalResponseMessage {
-  if (status === 'CONFIRMED') return "You've confirmed you're playing this gig.";
-  if (status === 'DECLINED') return "You've declined this gig.";
-  return 'Are you in for this gig?';
+  if (status === 'CONFIRMED') return "You're confirmed for this gig.";
+  if (status === 'DECLINED') return "You said you can't make this one.";
+  return 'Can you play this gig?';
 }
 
 function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
@@ -262,6 +273,52 @@ function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
 
 function buildOwnChairIds(chairs: BandPortalMapperInput['chairs'], selfMemberId: string): string[] {
   return chairs.filter((chair) => chair.memberId === selfMemberId).map((chair) => chair.id);
+}
+
+function buildSelfParts(input: BandPortalMapperInput): BandPortalSelfPart[] {
+  const ownMemberChairs = input.chairs.filter((chair) => chair.memberId === input.self.memberId);
+  return ownMemberChairs.map((chair) => {
+    const lineup = input.lineups.find((candidate) => candidate.id === chair.lineupId);
+    const packageIds = lineup?.packageIds ?? [];
+    return {
+      role: chair.role,
+      packageLabels: input.packages
+        .filter((pkg) => packageIds.includes(pkg.id))
+        .sort((a, b) => a.order - b.order)
+        .map((pkg) => pkg.label),
+    };
+  });
+}
+
+function timeInMinutes(time: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function buildFirstPlayingTime(input: BandPortalMapperInput): string | null {
+  const ownLineupIds = new Set(
+    input.chairs
+      .filter((chair) => chair.memberId === input.self.memberId)
+      .map((chair) => chair.lineupId),
+  );
+  const ownPackageIds = new Set(
+    input.lineups
+      .filter((lineup) => ownLineupIds.has(lineup.id))
+      .flatMap((lineup) => lineup.packageIds),
+  );
+  const startsByPackage = deriveCallTimes(input.sets);
+  const ownSetTimes = [...startsByPackage]
+    .filter(([packageId]) =>
+      input.packages.length === 0
+        ? packageId === null
+        : packageId !== null && ownPackageIds.has(packageId),
+    )
+    .map(([, startTime]) => ({ startTime, minutes: timeInMinutes(startTime) }))
+    .filter((entry): entry is { startTime: string; minutes: number } => entry.minutes !== null);
+
+  ownSetTimes.sort((a, b) => a.minutes - b.minutes);
+  return ownSetTimes[0]?.startTime ?? null;
 }
 
 // The roster half of the mapper, exported on its own (#893) so the call-sheet PDF — ADR-0073 §1's
@@ -302,6 +359,8 @@ export function mapBandPortalView(input: BandPortalMapperInput): BandPortalView 
       canRespond: canRespondToBandInvite(input.self.status),
       sessionFee: input.self.sessionFee,
       ownChairIds: buildOwnChairIds(input.chairs, input.self.memberId),
+      parts: buildSelfParts(input),
+      firstPlayingTime: buildFirstPlayingTime(input),
     },
   };
 }
