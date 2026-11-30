@@ -18,6 +18,7 @@
 import { deriveCallTimes, deriveLineupCallTimes, type ChairCallTime } from '../bookings/call-times';
 import { canRespondToBandInvite, type BandMemberStatus } from '../bookings/band-member-status';
 import { resolveProjectionVisibility, type PortalAudience, type PortalVisibilityVerdict } from './portal-visibility';
+import { parseTimeToMinutes } from '../common/time';
 
 export type BandFieldScope = 'roster' | 'self';
 
@@ -371,12 +372,6 @@ function buildSelfParts(input: BandPortalMapperInput): BandPortalSelfPart[] {
   });
 }
 
-function timeInMinutes(time: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-  if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
-}
-
 function buildFirstPlayingTime(input: BandPortalMapperInput): string | null {
   const ownLineupIds = new Set(
     input.chairs
@@ -395,7 +390,7 @@ function buildFirstPlayingTime(input: BandPortalMapperInput): string | null {
         ? packageId === null
         : packageId !== null && ownPackageIds.has(packageId),
     )
-    .map(([, startTime]) => ({ startTime, minutes: timeInMinutes(startTime) }))
+    .map(([, startTime]) => ({ startTime, minutes: parseTimeToMinutes(startTime.trim()) }))
     .filter((entry): entry is { startTime: string; minutes: number } => entry.minutes !== null);
 
   ownSetTimes.sort((a, b) => a.minutes - b.minutes);
