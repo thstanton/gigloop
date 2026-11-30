@@ -23,10 +23,18 @@ const DATA: BandPortalData = {
     venueAddress: null,
     sets: [],
     segments: [],
+    lineups: [{ id: 'lineup-sax', label: 'Solo', packageLabels: [], chairIds: ['chair-sax'] }],
     chairs: [{ id: 'chair-sax', role: 'Saxophone', memberName: 'Dave Player', callTimes: [] }],
     logistics: [],
   },
-  self: { status: 'CONFIRMED', sessionFee: '150.00', ownChairIds: ['chair-sax'] },
+  self: {
+    responseMessage: "You're confirmed for this gig.",
+    canRespond: false,
+    sessionFee: '150.00',
+    ownChairIds: ['chair-sax'],
+    parts: [{ role: 'Saxophone', packageLabels: [] }],
+    firstPlayingTime: null,
+  },
 };
 
 // Page-level smoke only (ADR-0024) — the richer normal/cancelled coverage lives on the
@@ -53,7 +61,8 @@ export const Default: Story = {
   parameters: { msw: { handlers: [http.get('/api/band/:token', () => HttpResponse.json(DATA))] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sophie & Tom's Wedding")).toBeVisible();
-    await expect(canvas.getByText('Dave Player')).toBeVisible();
+    await expect(canvas.getByText('The gig · Solo')).toBeVisible();
+    await expect(canvas.getByText('You')).toBeVisible();
   },
 };
 
