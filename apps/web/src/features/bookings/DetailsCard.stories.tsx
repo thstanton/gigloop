@@ -130,8 +130,8 @@ export const BandFieldsVisibleWhenEnabled: Story = {
   },
 };
 
-/** Approved design checkpoint: both portal axes remain independent under each detail value. */
-export const WithPortalIndicators: Story = {
+/** Band-only detail indicators: one field excluded from the projection and one included. */
+export const WithBandIndicators: Story = {
   render: () => (
     <Card title="Details">
       <div>
@@ -140,7 +140,6 @@ export const WithPortalIndicators: Story = {
             <p className="text-sm text-muted">Dress code</p>
             <p className="text-sm text-foreground">Black tie</p>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-              <CompactIndicatorPreview visible>Visible on Client Portal</CompactIndicatorPreview>
               <CompactIndicatorPreview visible={false}>Not visible to players</CompactIndicatorPreview>
             </div>
           </div>
@@ -150,7 +149,6 @@ export const WithPortalIndicators: Story = {
             <p className="text-sm text-muted">Outfits</p>
             <p className="text-sm text-foreground">Black suits, no ties</p>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-              <CompactIndicatorPreview visible={false}>Not visible to client</CompactIndicatorPreview>
               <CompactIndicatorPreview visible>Visible on Band Portal</CompactIndicatorPreview>
             </div>
           </div>
@@ -160,10 +158,10 @@ export const WithPortalIndicators: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Black tie')).toBeVisible();
-    await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
+    await expect(canvas.getByText('Dress code')).toBeVisible();
     await expect(canvas.getByText('Not visible to players')).toBeVisible();
     await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
-    await expect(canvas.getByText('Not visible to client')).toBeVisible();
+    await expect(canvas.getByText('Outfits')).toBeVisible();
     await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
   },
 };
@@ -185,5 +183,22 @@ export const BandVisibilityFromApi: Story = {
     await expect(canvas.getByText('Not visible to players')).toBeVisible();
     await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
     await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
+  },
+};
+
+/** When the organiser is alone, the API's no-player reason is shown on every populated row. */
+export const NoPlayersYetFromApi: Story = {
+  args: {
+    logistics: {
+      dressCode: entry('Black tie'),
+      outfits: entry('Black suits, no ties'),
+    },
+    bandPortalVisibility: {
+      dressCode: { visible: false, reason: 'no_players_yet' },
+      outfits: { visible: false, reason: 'no_players_yet' },
+    } satisfies Record<string, PortalVisibilityVerdict>,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText('Not visible — no players yet')).toHaveLength(2);
   },
 };

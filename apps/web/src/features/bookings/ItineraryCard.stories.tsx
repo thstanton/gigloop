@@ -1,23 +1,9 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Eye, EyeOff } from 'lucide-react';
 import { expect } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
-import { Card } from '@/components/common/Card';
-import { GhostButton } from '@/components/common/GhostButton';
 import ItineraryCard from './ItineraryCard';
 import type { BookingBandChair, BookingBandMember, BookingLineup, BookingLogisticsEntry, BookingPackageSummary, PerformanceSet } from '@/types/api';
-
-/** Visual contract approved for #1070; production wiring is demonstrated separately below. */
-function PortalIndicatorPreview({ visible, children }: { visible: boolean; children: string }) {
-  const Icon = visible ? Eye : EyeOff;
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs ${visible ? 'font-semibold text-primary' : 'text-muted'}`}>
-      <Icon size={12} aria-hidden />
-      {children}
-    </span>
-  );
-}
 
 const fullLogistics: Record<string, BookingLogisticsEntry> = {
   arrivalTime: { value: '14:00', shareWithBand: true, shareWithClient: false },
@@ -348,30 +334,19 @@ export const WithTimeNotes: Story = {
   },
 };
 
-/** Approved design checkpoint: the two audience badges remain separate in the Itinerary header. */
-export const HeaderPortalIndicators: Story = {
-  render: () => (
-    <Card
-      title="Itinerary"
-      action={
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          <PortalIndicatorPreview visible>Visible on Client Portal</PortalIndicatorPreview>
-          <PortalIndicatorPreview visible={false}>Not visible to players</PortalIndicatorPreview>
-          <GhostButton variant="primary" size="xs">Edit</GhostButton>
-        </div>
-      }
-    >
-      <div className="flex gap-3 py-1.5">
-        <span className="w-12 flex-shrink-0 text-xs text-muted">15:30</span>
-        <span className="text-sm text-foreground">Ceremony (45 min)</span>
-      </div>
-    </Card>
-  ),
+/** The production header renders the API's band-only no-player verdict. */
+export const HeaderNoPlayersYetFromApi: Story = {
+  args: {
+    logistics: fullLogistics,
+    sets: setsWithStartTimes,
+    packages,
+    bandPortalVisibility: { visible: false, reason: 'no_players_yet' },
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Itinerary')).toBeVisible();
-    await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
-    await expect(canvas.getByText('Not visible to players')).toBeVisible();
+    await expect(canvas.getByText('Not visible — no players yet')).toBeVisible();
     await expect(canvas.getByText('Ceremony (45 min)')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Edit' })).toBeVisible();
   },
 };
 
