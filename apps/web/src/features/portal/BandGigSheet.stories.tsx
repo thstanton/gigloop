@@ -69,14 +69,49 @@ const ACTIVE_DATA: ActiveBandPortalData = {
     ],
     logistics: [
       { key: 'arrivalTime', value: '16:30' },
+      { key: 'soundCheckTime', value: '17:00' },
+      { key: 'finishTime', value: '23:00' },
       { key: 'travelPlan', value: 'Free parking behind the barn — text James on arrival.' },
     ],
   },
   self: {
-    responseMessage: "You've confirmed you're playing this gig.",
+    responseMessage: "You're confirmed for this gig.",
     canRespond: false,
     sessionFee: '150.00',
     ownChairIds: ['chair-sax'],
+    parts: [{ role: 'Saxophone', packageLabels: ['Drinks Reception', 'Evening Party'] }],
+    firstPlayingTime: '17:30',
+  },
+};
+
+const PRIYA_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    segments: ACTIVE_DATA.roster.segments.map((segment) =>
+      segment.id === 'pkg-evening' ? { ...segment, label: 'Evening' } : segment,
+    ),
+    sets: [
+      { order: 0, label: 'First set', startTime: '19:30', duration: 45, packageId: 'pkg-evening' },
+      { order: 1, label: 'Second set', startTime: '20:15', duration: 45, packageId: 'pkg-evening' },
+    ],
+    lineups: [
+      { id: 'lineup-evening', label: 'Solo', packageLabels: ['Evening'], chairIds: ['chair-guitar'] },
+    ],
+    chairs: [
+      {
+        id: 'chair-guitar',
+        role: 'Guitar',
+        memberName: 'Priya',
+        callTimes: [{ segmentId: 'pkg-evening', segmentLabel: 'Evening', startTime: '19:30' }],
+      },
+    ],
+  },
+  self: {
+    ...ACTIVE_DATA.self,
+    ownChairIds: ['chair-guitar'],
+    parts: [{ role: 'Guitar', packageLabels: ['Evening'] }],
+    firstPlayingTime: '19:30',
   },
 };
 
@@ -90,7 +125,7 @@ const INVITED_DATA: ActiveBandPortalData = {
   },
   self: {
     ...ACTIVE_DATA.self,
-    responseMessage: 'Are you in for this gig?',
+    responseMessage: 'Can you play this gig?',
     canRespond: true,
   },
 };
@@ -105,10 +140,27 @@ const DECLINED_DATA: ActiveBandPortalData = {
   },
   self: {
     ...ACTIVE_DATA.self,
-    responseMessage: "You've declined this gig.",
+    responseMessage: "You said you can't make this one.",
     canRespond: false,
     ownChairIds: [],
+    parts: [],
+    firstPlayingTime: null,
   },
+};
+
+const NO_FEE_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  self: { ...ACTIVE_DATA.self, sessionFee: null },
+};
+
+const NO_SET_TIMES_DATA: ActiveBandPortalData = {
+  ...ACTIVE_DATA,
+  roster: {
+    ...ACTIVE_DATA.roster,
+    sets: ACTIVE_DATA.roster.sets.map((set) => ({ ...set, startTime: null })),
+    chairs: ACTIVE_DATA.roster.chairs.map((chair) => ({ ...chair, callTimes: [] })),
+  },
+  self: { ...ACTIVE_DATA.self, firstPlayingTime: null },
 };
 
 // These fixtures are already-projected portal views: an unconfirmed player's name is absent from
@@ -177,12 +229,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 // Page-level smoke (ADR-0024) — gig identity, running order, grouped roster, logistics, and
-// confirmation-gated names render. ACTIVE_DATA has an answered response, so Unanswered/Confirmed/
+// confirmation-gated names render. ACTIVE_DATA has an answered response, so Invited/Confirmed/
 // Declined below cover the response bar itself.
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sophie & Tom's Wedding")).toBeVisible();
     await expect(canvas.getByText('The Old Barn')).toBeVisible();
+    await expect(canvas.getByText('The Aurora Quartet invites you to play')).toBeVisible();
+    await expect(canvas.getByText("You're down to play")).toBeVisible();
     await expect(canvas.getByText('Drinks Reception & Evening Party · Duo')).toBeVisible();
     await expect(canvas.getByText("Names appear once each player has confirmed.")).toBeVisible();
     await expect(canvas.getByText('You')).toBeVisible();
@@ -190,8 +244,14 @@ export const Default: Story = {
     await expect(canvas.getByText('tbc')).toBeVisible();
     await expect(canvas.queryByText('Vacant')).not.toBeInTheDocument();
     await expect(canvas.queryByText('Status')).not.toBeInTheDocument();
-    await expect(canvas.getByText('£150.00')).toBeVisible();
-    await expect(canvas.getByRole('link', { name: /Download call sheet/i })).toBeVisible();
+    await expect(canvas.queryByText('Your details')).not.toBeInTheDocument();
+    await expect(canvas.getByText('Saxophone — Drinks Reception and Evening Party')).toBeVisible();
+    await expect(canvas.getByText('First playing at 17:30 · finish 23:00')).toBeVisible();
+    await expect(canvas.getByText('Your fee: £150')).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Call sheet' })).toBeVisible();
+    await expect(canvas.getByText('Arrive')).toBeVisible();
+    await expect(canvas.getByText('Soundcheck')).toBeVisible();
+    await expect(canvas.getByText('Finish')).toBeVisible();
   },
 };
 
@@ -219,10 +279,12 @@ export const AllConfirmed: Story = {
   },
 };
 
-export const ViewerInvited: Story = {
+export const Invited: Story = {
   args: { data: VIEWER_INVITED_DATA },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
+    await expect(canvas.getByText('Can you play this gig?')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: "Yes, I'm in" })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: "I can't make it" })).toBeVisible();
     await expect(canvas.getByText('Drinks Reception & Evening Party · Trio')).toBeVisible();
     await expect(canvas.getByText('You')).toBeVisible();
     await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
@@ -232,29 +294,45 @@ export const ViewerInvited: Story = {
   },
 };
 
-// #892's story task: the sticky response bar in its three states.
-export const Unanswered: Story = {
-  args: { data: INVITED_DATA },
+export const NoFee: Story = {
+  args: { data: NO_FEE_DATA },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Confirm' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Decline' })).toBeVisible();
+    await expect(canvas.getByText("You're confirmed for this gig.")).toBeVisible();
+    await expect(canvas.getByText('Saxophone — Drinks Reception and Evening Party')).toBeVisible();
+    await expect(canvas.queryByText('Your fee: £150')).not.toBeInTheDocument();
   },
 };
 
 export const Confirmed: Story = {
-  args: { data: ACTIVE_DATA },
+  args: { data: PRIYA_DATA },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You've confirmed you're playing this gig.")).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+    await expect(canvas.getByText("You're confirmed for this gig.")).toBeVisible();
+    await expect(canvas.getByText('Guitar — Evening')).toBeVisible();
+    await expect(canvas.getByText('First playing at 19:30 · finish 23:00')).toBeVisible();
+    await expect(canvas.getByText('Your fee: £150')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: "Yes, I'm in" })).not.toBeInTheDocument();
   },
 };
 
 export const Declined: Story = {
   args: { data: DECLINED_DATA },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You've declined this gig.")).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument();
+    await expect(canvas.getByText("You said you can't make this one.")).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: "I can't make it" })).not.toBeInTheDocument();
+  },
+};
+
+export const NoSetTimes: Story = {
+  args: { data: NO_SET_TIMES_DATA },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Running order')).toBeVisible();
+    await expect(canvas.getByText('First set')).toBeVisible();
+    await expect(canvas.getByText('Second set')).toBeVisible();
+    await expect(canvas.queryByText('First playing at')).not.toBeInTheDocument();
+    await expect(canvas.getByText('finish 23:00')).toBeVisible();
+    await expect(canvas.queryByText('17:30')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('19:00')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('20:00')).not.toBeInTheDocument();
   },
 };
 
@@ -263,7 +341,7 @@ export const Cancelled: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText('This gig has been cancelled.')).toBeVisible();
     expect(canvas.queryByText('Band')).not.toBeInTheDocument();
-    expect(canvas.queryByText('Are you in for this gig?')).not.toBeInTheDocument();
+    expect(canvas.queryByText('Can you play this gig?')).not.toBeInTheDocument();
   },
 };
 
@@ -281,7 +359,7 @@ export const Preview: Story = {
     ).toBeVisible();
     await expect(canvas.queryByText('Dave Player')).not.toBeInTheDocument();
     await expect(canvas.getByText('Preview only — response disabled')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Confirm' })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: 'Decline' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: "Yes, I'm in" })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: "I can't make it" })).toBeDisabled();
   },
 };

@@ -50,11 +50,11 @@ export function BandResponseBar({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-base text-foreground">{responseMessage}</p>
         <div className="flex gap-2">
-          <Button variant="destructiveOutline" disabled={disabled} onClick={onDecline}>
-            {pendingResponse === 'DECLINED' ? 'Declining…' : 'Decline'}
-          </Button>
           <Button disabled={disabled} onClick={onConfirm}>
-            {pendingResponse === 'CONFIRMED' ? 'Confirming…' : 'Confirm'}
+            {pendingResponse === 'CONFIRMED' ? 'Confirming…' : "Yes, I'm in"}
+          </Button>
+          <Button variant="destructiveOutline" disabled={disabled} onClick={onDecline}>
+            {pendingResponse === 'DECLINED' ? 'Declining…' : "I can't make it"}
           </Button>
         </div>
       </div>

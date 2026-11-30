@@ -7,7 +7,7 @@ const meta = {
   component: BandResponseBar,
   tags: ['ai-generated'],
   args: {
-    responseMessage: 'Are you in for this gig?',
+    responseMessage: 'Can you play this gig?',
     canRespond: true,
     onConfirm: fn(),
     onDecline: fn(),
@@ -21,9 +21,9 @@ type Story = StoryObj<typeof meta>;
 // Primary happy path (ADR-0024): an unanswered dep confirms.
 export const Unanswered: Story = {
   play: async ({ canvas, args }) => {
-    await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
-    const confirm = canvas.getByRole('button', { name: 'Confirm' });
-    const decline = canvas.getByRole('button', { name: 'Decline' });
+    await expect(canvas.getByText('Can you play this gig?')).toBeVisible();
+    const confirm = canvas.getByRole('button', { name: "Yes, I'm in" });
+    const decline = canvas.getByRole('button', { name: "I can't make it" });
     await expect(confirm).toBeEnabled();
     await expect(decline).toBeEnabled();
 
@@ -37,24 +37,24 @@ export const Confirming: Story = {
   args: { pendingResponse: 'CONFIRMED' },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'Confirming…' })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: 'Decline' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: "I can't make it" })).toBeDisabled();
   },
 };
 
 export const Confirmed: Story = {
-  args: { responseMessage: "You've confirmed you're playing this gig.", canRespond: false },
+  args: { responseMessage: "You're confirmed for this gig.", canRespond: false },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You've confirmed you're playing this gig.")).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument();
+    await expect(canvas.getByText("You're confirmed for this gig.")).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: "Yes, I'm in" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: "I can't make it" })).not.toBeInTheDocument();
   },
 };
 
 export const Declined: Story = {
-  args: { responseMessage: "You've declined this gig.", canRespond: false },
+  args: { responseMessage: "You said you can't make this one.", canRespond: false },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You've declined this gig.")).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+    await expect(canvas.getByText("You said you can't make this one.")).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: "I can't make it" })).not.toBeInTheDocument();
   },
 };
 
@@ -63,9 +63,9 @@ export const Declined: Story = {
 export const Preview: Story = {
   args: { isPreview: true },
   play: async ({ canvas, args }) => {
-    await expect(canvas.getByText('Are you in for this gig?')).toBeVisible();
-    const confirm = canvas.getByRole('button', { name: 'Confirm' });
-    const decline = canvas.getByRole('button', { name: 'Decline' });
+    await expect(canvas.getByText('Can you play this gig?')).toBeVisible();
+    const confirm = canvas.getByRole('button', { name: "Yes, I'm in" });
+    const decline = canvas.getByRole('button', { name: "I can't make it" });
     await expect(confirm).toBeDisabled();
     await expect(decline).toBeDisabled();
     await expect(canvas.getByText('Preview only — response disabled')).toBeVisible();
