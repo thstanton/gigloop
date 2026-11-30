@@ -2,6 +2,7 @@ import {
   BandPortalRepository,
   bandPortalChairSelect,
   bandPortalLineupSelect,
+  bandPortalMemberSelect,
 } from './band-portal.repository';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -83,5 +84,12 @@ describe('bandPortalLineupSelect', () => {
       label: true,
       packages: { select: { packageId: true } },
     });
+  });
+});
+
+describe('bandPortalMemberSelect', () => {
+  it('selects the viewer contact id for the stable booking+contact calendar UID', () => {
+    expect(bandPortalMemberSelect.contactId).toBe(true);
+    expect(bandPortalMemberSelect).not.toHaveProperty('bandPortalToken');
   });
 });

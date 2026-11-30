@@ -7,7 +7,7 @@ import { lineupSizeName } from '../bookings/bandParts';
 import { Card } from '@/components/common/Card';
 import { LabelValue } from '@/components/common/LabelValue';
 import { LOGISTICS_FIELD_LABELS } from '@/lib/constants';
-import { getBandCallSheetUrl } from '@/lib/portalApi';
+import { getBandCalendarUrl, getBandCallSheetUrl } from '@/lib/portalApi';
 import type {
   BandPortalData,
   BandPortalRosterChair,
@@ -110,6 +110,18 @@ function CallSheetLink({ token, theme }: { token: string; theme: ReturnType<type
     >
       <Download className="h-4 w-4" />
       Call sheet
+    </a>
+  );
+}
+
+function CalendarDownloadLink({ token, theme }: { token: string; theme: ReturnType<typeof usePortalTheme> }) {
+  return (
+    <a
+      href={getBandCalendarUrl(token)}
+      className={`inline-flex items-center gap-2 text-base font-medium ${theme.primaryText}`}
+    >
+      <CalendarDays className="h-4 w-4" />
+      Add to calendar
     </a>
   );
 }
@@ -289,6 +301,7 @@ function SelfPanel({
           <p className="text-base text-foreground">Your fee: £{formatFee(self.sessionFee)}</p>
         )}
         <CallSheetLink token={token} theme={theme} />
+        <CalendarDownloadLink token={token} theme={theme} />
       </div>
     </Card>
   );
