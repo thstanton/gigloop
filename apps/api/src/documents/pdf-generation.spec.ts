@@ -311,7 +311,7 @@ describe('call sheet document definition shape', () => {
             'repeat-keys',
             'repeat-bass',
             'repeat-sax',
-            'distinct-vocals',
+            'distinct-trumpet',
             'distinct-keys',
             'repeat-guitar',
             'repeat-drums',
@@ -339,8 +339,8 @@ describe('call sheet document definition shape', () => {
           callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
         },
         {
-          id: 'distinct-vocals',
-          role: 'Vocals',
+          id: 'distinct-trumpet',
+          role: 'Trumpet',
           memberName: 'Morgan Lee',
           callTimes: [{ segmentId: 'late', segmentLabel: 'Late set', startTime: '18:00' }],
         },
@@ -368,7 +368,8 @@ describe('call sheet document definition shape', () => {
 
     expect(allText).toContain('Keys, Bass, Sax — as above');
     expect(allText.filter((text) => text === 'Keys')).toHaveLength(3);
-    expect(allText.filter((text) => text === 'Vocals')).toHaveLength(2);
+    expect(allText.filter((text) => text === 'Trumpet')).toHaveLength(1);
+    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(3);
     expect(allText).toContain('Casey Gray');
     expect(allText.filter((text) => text === 'tbc')).toHaveLength(4);
     expect(allText.filter((text) => text === '18:00')).toHaveLength(5);
