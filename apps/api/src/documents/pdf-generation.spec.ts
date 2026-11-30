@@ -248,10 +248,11 @@ describe('call sheet (#893, ADR-0073 §4)', () => {
     expect(texts).toContain('20:00');
   });
 
-  it('renders a vacant chair role-only, never a placeholder name', () => {
+  it('renders a part without a confirmed name as tbc, never as vacant', () => {
     const texts = collectText(buildCallSheetDefinition(callSheetData).content);
     expect(texts).toContain('Bass');
-    expect(texts).toContain('Vacant');
+    expect(texts).toContain('tbc');
+    expect(texts).not.toContain('Vacant');
   });
 
   it('self-dates the footer with the generation timestamp and the check-your-portal line', () => {

@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button';
-import type { BookingBandMemberStatus } from '@/types/api';
+import type { BookingBandMemberStatus, BandPortalSelfView } from '@/types/api';
 
 export type BandResponseValue = Extract<BookingBandMemberStatus, 'CONFIRMED' | 'DECLINED'>;
 
 interface BandResponseBarProps {
-  status: BookingBandMemberStatus;
+  responseMessage: BandPortalSelfView['responseMessage'];
+  canRespond: boolean;
   onConfirm: () => void;
   onDecline: () => void;
   pendingResponse: BandResponseValue | null;
@@ -22,17 +23,20 @@ interface BandResponseBarProps {
 // covers content.
 const BAR_CLASSES = 'fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 py-3';
 
-export function BandResponseBar({ status, onConfirm, onDecline, pendingResponse, isPreview = false }: BandResponseBarProps) {
+export function BandResponseBar({
+  responseMessage,
+  canRespond,
+  onConfirm,
+  onDecline,
+  pendingResponse,
+  isPreview = false,
+}: BandResponseBarProps) {
   const isPending = pendingResponse !== null;
 
-  if (status === 'CONFIRMED' || status === 'DECLINED') {
+  if (!canRespond) {
     return (
       <div className={BAR_CLASSES}>
-        <p className="text-base text-foreground">
-          {status === 'CONFIRMED'
-            ? "You've confirmed you're playing this gig."
-            : "You've declined this gig."}
-        </p>
+        <p className="text-base text-foreground">{responseMessage}</p>
       </div>
     );
   }
@@ -44,7 +48,7 @@ export function BandResponseBar({ status, onConfirm, onDecline, pendingResponse,
   return (
     <div className={BAR_CLASSES}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-base text-foreground">Are you in for this gig?</p>
+        <p className="text-base text-foreground">{responseMessage}</p>
         <div className="flex gap-2">
           <Button variant="destructiveOutline" disabled={disabled} onClick={onDecline}>
             {pendingResponse === 'DECLINED' ? 'Declining…' : 'Decline'}

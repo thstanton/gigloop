@@ -29,10 +29,16 @@ function makeService(overrides?: {
             userId: 'user-1',
             venue: null,
             sets: [],
-            packages: [],
-            lineups: [],
+            packages: [{ id: 'pkg-1', label: 'Drinks', icon: 'wine', order: 0 }],
+            lineups: [{ id: 'l1', label: 'Duo', packages: [{ packageId: 'pkg-1' }] }],
             bandChairs: [
-              { id: 'chair-1', role: 'Sax', lineupId: 'l1', memberId: 'member-1', member: { contact: { name: 'Dave' } } },
+              {
+                id: 'chair-1',
+                role: 'Sax',
+                lineupId: 'l1',
+                memberId: 'member-1',
+                member: { status: 'CONFIRMED', contact: { name: 'Dave' } },
+              },
               { id: 'chair-2', role: 'Bass', lineupId: 'l1', memberId: null, member: null },
             ],
           },
@@ -104,11 +110,58 @@ describe('BandPortalService.getBandPortalData', () => {
       email: 'musician@example.com',
       phone: '+44 7700 900000',
     });
-    expect(result.self).toEqual({ status: 'CONFIRMED', sessionFee: '150.00', ownChairIds: ['chair-1'] });
+    expect(result.self).toEqual({
+      responseMessage: "You've confirmed you're playing this gig.",
+      canRespond: false,
+      sessionFee: '150.00',
+      ownChairIds: ['chair-1'],
+    });
     expect(result.roster.chairs).toEqual([
       { id: 'chair-1', role: 'Sax', memberName: 'Dave', callTimes: [] },
       { id: 'chair-2', role: 'Bass', memberName: null, callTimes: [] },
     ]);
+    expect(result.roster.lineups).toEqual([
+      { id: 'l1', label: 'Duo', packageLabels: ['Drinks'], chairIds: ['chair-1', 'chair-2'] },
+    ]);
+  });
+
+  it('filters invited and declined names before returning the portal projection', async () => {
+    const service = makeService({
+      booking: {
+        title: 'The Hartley Wedding',
+        date: new Date('2027-06-12T00:00:00Z'),
+        status: 'CONFIRMED',
+        logistics: null,
+        userId: 'user-1',
+        venue: null,
+        sets: [],
+        packages: [],
+        lineups: [],
+        bandChairs: [
+          {
+            id: 'chair-invited',
+            role: 'Bass',
+            lineupId: 'l1',
+            memberId: 'member-invited',
+            member: { status: 'INVITED', contact: { name: 'Sam Invited' } },
+          },
+          {
+            id: 'chair-declined',
+            role: 'Drums',
+            lineupId: 'l1',
+            memberId: 'member-declined',
+            member: { status: 'DECLINED', contact: { name: 'Riley Declined' } },
+          },
+        ],
+      },
+    });
+    const result = await service.getBandPortalData('token');
+    if (result.cancelled) throw new Error('expected the non-cancelled branch');
+
+    expect(result.roster.chairs.map(({ memberName }) => memberName)).toEqual([null, null]);
+    expect(JSON.stringify(result)).not.toContain('Sam Invited');
+    expect(JSON.stringify(result)).not.toContain('Riley Declined');
+    expect(JSON.stringify(result)).not.toMatch(/"status"\s*:/);
   });
 
   it('404s when the booking behind the token has vanished', async () => {
@@ -141,7 +194,12 @@ describe('BandPortalService.respondToInvite', () => {
     const reeval = (service as unknown as { checklistReevaluator: ChecklistReevaluator }).checklistReevaluator;
     expect(reeval.onBandRosterChanged).toHaveBeenCalledWith('user-1', 'booking-1', 'member-1');
     if (result.cancelled) throw new Error('expected the non-cancelled branch');
-    expect(result.self.status).toBe('CONFIRMED');
+    expect(result.self).toEqual(
+      expect.objectContaining({
+        responseMessage: "You've confirmed you're playing this gig.",
+        canRespond: false,
+      }),
+    );
   });
 
   it('declines from INVITED', async () => {

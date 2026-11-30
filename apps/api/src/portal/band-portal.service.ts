@@ -63,6 +63,7 @@ export class BandPortalService {
       packages: booking.packages,
       lineups: booking.lineups.map((lineup) => ({
         id: lineup.id,
+        label: lineup.label,
         packageIds: lineup.packages.map((p) => p.packageId),
       })),
       chairs: booking.bandChairs.map((chair) => ({
@@ -71,8 +72,13 @@ export class BandPortalService {
         lineupId: chair.lineupId,
         memberId: chair.memberId,
         memberName: chair.member?.contact.name ?? null,
+        memberStatus: chair.member ? (chair.member.status as BandMemberStatus) : null,
       })),
-      self: { memberId: member.id, status: member.status as BandPortalSelfView['status'], sessionFee: this.formatFee(member.sessionFee) },
+      self: {
+        memberId: member.id,
+        status: member.status as BandMemberStatus,
+        sessionFee: this.formatFee(member.sessionFee),
+      },
     });
 
     return { cancelled: false, branding, roster: view.roster, self: view.self };
