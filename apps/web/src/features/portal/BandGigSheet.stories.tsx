@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import { BandGigSheet } from './BandGigSheet';
-import type { BandPortalData } from '@/types/api';
+import type { BandPortalData, BandPortalRosterView } from '@/types/api';
 
 const BRANDING: BandPortalData['branding'] = {
   businessName: 'The Aurora Quartet',
@@ -67,6 +67,15 @@ const ACTIVE_DATA: BandPortalData = {
   },
 };
 
+// The custom-entry label is part of the upcoming portal projection. Keep it local to this
+// story-first fixture rather than widening the API type before the projection is implemented.
+const ON_THE_DAY_WITH_CUSTOM_LOGISTICS: Array<
+  BandPortalRosterView['logistics'][number] & { label?: string }
+> = [
+  { key: 'arrivalTime', value: '16:30' },
+  { key: 'customField1', label: 'Parking instructions', value: 'Use the south gate.' },
+];
+
 const CANCELLED_DATA: BandPortalData = {
   cancelled: true,
   branding: BRANDING,
@@ -102,6 +111,26 @@ export const Default: Story = {
     await expect(canvas.getByText('Vacant')).toBeVisible();
     await expect(canvas.getByText('£150.00')).toBeVisible();
     await expect(canvas.getByRole('link', { name: /Download call sheet/i })).toBeVisible();
+  },
+};
+
+export const OnTheDayWithCustom: Story = {
+  name: 'On the day lists built-in details and a shared custom field',
+  args: {
+    data: {
+      ...ACTIVE_DATA,
+      roster: {
+        ...ACTIVE_DATA.roster,
+        logistics: ON_THE_DAY_WITH_CUSTOM_LOGISTICS,
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('On the day')).toBeVisible();
+    await expect(canvas.getByText('Arrival time')).toBeVisible();
+    await expect(canvas.getByText('16:30')).toBeVisible();
+    await expect(canvas.getByText('Parking instructions')).toBeVisible();
+    await expect(canvas.getByText('Use the south gate.')).toBeVisible();
   },
 };
 
