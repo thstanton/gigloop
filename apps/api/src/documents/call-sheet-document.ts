@@ -1,17 +1,17 @@
-import type { TDocumentDefinitions, Content, ContentTable } from 'pdfmake/interfaces';
-import { buildDocumentTitle, buildPdfHeader } from './pdf-shared';
+import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type {
   BandPortalRosterChair,
+  BandPortalRosterLineup,
+  BandPortalRunningOrderSet,
   BandPortalSegment,
   BandPortalVenueAddress,
 } from '../portal/band-portal-fields';
+import {
+  buildCallSheetBody,
+  buildCallSheetFooter,
+  CALL_SHEET_COLORS,
+} from './call-sheet-layout';
 
-// The band-portal call sheet (#893, ADR-0073 §4) — rendered from the same roster projection the
-// band portal itself returns (`BandPortalRosterView`), so the two cannot drift. Deliberately built
-// from that type's pieces rather than a second, hand-picked shape: `chairs` carries no
-// `sessionFee` field at all (band-portal-fields.ts's `BandPortalRosterChair`), so there is no path
-// for a fee to reach this document short of widening that type — structural, not a rule this
-// module has to remember to follow.
 export interface CallSheetBranding {
   businessName: string;
   musicianName: string;
@@ -21,6 +21,11 @@ export interface CallSheetBranding {
   brandColour: string;
 }
 
+export interface CallSheetDayAnchor {
+  label: 'Arrive' | 'Soundcheck' | 'Finish';
+  startTime: string;
+}
+
 export interface CallSheetPdfData {
   branding: CallSheetBranding;
   bookingTitle: string | null;
@@ -28,7 +33,11 @@ export interface CallSheetPdfData {
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
   segments: BandPortalSegment[];
+  sets: BandPortalRunningOrderSet[];
+  lineups: BandPortalRosterLineup[];
   chairs: BandPortalRosterChair[];
+  /** Only the three generic whole-booking anchors are used here; B7 adds the full logistics block. */
+  dayAnchors: CallSheetDayAnchor[];
   /** Pre-formatted display timestamp — the self-dating footer text (ADR-0073 §4). */
   generatedAt: string;
 }
@@ -36,9 +45,9 @@ export interface CallSheetPdfData {
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', {
     weekday: 'long',
-    year: 'numeric',
-    month: 'long',
     day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
   });
 }
 
@@ -49,108 +58,107 @@ function formatVenueAddress(address: BandPortalVenueAddress | null): string | nu
     .join(', ');
 }
 
-function buildBookingInfo(data: CallSheetPdfData): Content[] {
-  const rows: Content[] = [
-    { text: data.bookingTitle ?? 'Gig details', font: 'Commissioner', bold: true, fontSize: 13, margin: [0, 0, 0, 4] },
-    { text: formatDate(data.bookingDate), font: 'Commissioner', fontSize: 10, color: '#374151', margin: [0, 0, 0, 2] },
+function buildHeader(data: CallSheetPdfData): Content[] {
+  const title = data.bookingTitle ?? 'Gig details';
+  const address = formatVenueAddress(data.venueAddress);
+  const leftIdentity: Content = data.branding.logoUrl
+    ? {
+        columns: [
+          { image: data.branding.logoUrl, width: 42, fit: [42, 34] },
+          {
+            text: `${data.branding.businessName} · CALL SHEET`,
+            font: 'Commissioner',
+            fontSize: 8,
+            characterSpacing: 1,
+            color: CALL_SHEET_COLORS.muted,
+            margin: [9, 10, 0, 0],
+          },
+        ],
+        columnGap: 0,
+      }
+    : {
+        text: `${data.branding.businessName} · CALL SHEET`,
+        font: 'Commissioner',
+        fontSize: 8,
+        characterSpacing: 1,
+        color: CALL_SHEET_COLORS.muted,
+      };
+  const rightStack: Content[] = [
+    {
+      text: formatDate(data.bookingDate),
+      font: 'Commissioner',
+      bold: true,
+      fontSize: 10,
+      alignment: 'right',
+      color: CALL_SHEET_COLORS.ink,
+    },
   ];
   if (data.venueName) {
-    const addressLine = formatVenueAddress(data.venueAddress);
-    rows.push({
-      text: addressLine ? `${data.venueName} — ${addressLine}` : data.venueName,
+    rightStack.push({
+      text: data.venueName,
       font: 'Commissioner',
-      fontSize: 10,
-      color: '#374151',
-      margin: [0, 0, 0, 2],
+      bold: true,
+      fontSize: 9,
+      alignment: 'right',
+      color: CALL_SHEET_COLORS.ink,
+      margin: [0, 4, 0, 0],
     });
   }
-  return rows;
-}
+  if (address) {
+    rightStack.push({
+      text: address,
+      font: 'Commissioner',
+      fontSize: 8,
+      alignment: 'right',
+      color: CALL_SHEET_COLORS.muted,
+      margin: [0, 2, 0, 0],
+    });
+  }
 
-// One column per segment the day is split into, in day order, plus a leading Role/Name pair. A
-// booking with no packages has no segments at all — every chair's call time (if any) is a
-// package-less entry (`segmentId: null`), so that case gets a single "Call time" column instead
-// (ADR-0081 §4's package-less bucket, same one `call-times.ts` groups into).
-function buildCallTimeTable(segments: BandPortalSegment[], chairs: BandPortalRosterChair[]): Content {
-  const ordered = [...segments].sort((a, b) => a.order - b.order);
-  const columns = ordered.length > 0 ? ordered.map((s) => s.label) : ['Call time'];
-
-  const headerRow: Content[] = [
-    { text: 'Role', style: 'tableHeader' },
-    { text: 'Name', style: 'tableHeader' },
-    ...columns.map((label): Content => ({ text: label, style: 'tableHeader' })),
+  return [
+    {
+      columns: [
+        {
+          width: '*',
+          stack: [
+            leftIdentity,
+            { text: title, font: 'PlayfairDisplay', fontSize: 24, color: CALL_SHEET_COLORS.ink, margin: [0, 8, 12, 0] },
+          ],
+        },
+        { width: 205, stack: rightStack },
+      ],
+      columnGap: 16,
+      margin: [0, 0, 0, 13],
+    },
+    {
+      canvas: [
+        { type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1.4, lineColor: CALL_SHEET_COLORS.ink },
+      ],
+      margin: [0, 0, 0, 17],
+    },
   ];
-
-  const bodyRows: Content[][] = chairs.map((chair) => {
-    const callTimeFor = (segmentId: string | null): string =>
-      chair.callTimes.find((ct) => ct.segmentId === segmentId)?.startTime ?? '—';
-
-    const timeCells: Content[] =
-      ordered.length > 0
-        ? ordered.map((segment): Content => ({ text: callTimeFor(segment.id), font: 'Commissioner', fontSize: 10 }))
-        : [{ text: callTimeFor(null), font: 'Commissioner', fontSize: 10 }];
-
-    return [
-      { text: chair.role, font: 'Commissioner', fontSize: 10 },
-      chair.memberName
-        ? { text: chair.memberName, font: 'Commissioner', fontSize: 10 }
-        : { text: 'tbc', font: 'Commissioner', fontSize: 10, italics: true, color: '#9ca3af' },
-      ...timeCells,
-    ];
-  });
-
-  const table: ContentTable = {
-    table: {
-      headerRows: 1,
-      widths: ['auto', '*', ...columns.map(() => 'auto')],
-      body: [headerRow, ...bodyRows],
-    },
-    layout: {
-      hLineWidth: (i: number, node: ContentTable) => (i === 0 || i === 1 || i === node.table.body.length ? 0.5 : 0.25),
-      hLineColor: () => '#e5e5e5',
-      vLineWidth: () => 0,
-      paddingTop: () => 6,
-      paddingBottom: () => 6,
-    },
-    margin: [0, 12, 0, 0],
-  };
-  return table;
-}
-
-function buildFooter(generatedAt: string): (currentPage: number, pageCount: number) => Content {
-  return () => ({
-    text: `Generated ${generatedAt} — check your portal`,
-    alignment: 'center',
-    fontSize: 8,
-    color: '#999999',
-    margin: [0, 0, 0, 0],
-  });
 }
 
 export function buildCallSheetDefinition(data: CallSheetPdfData): TDocumentDefinitions {
-  const content: Content[] = [
-    ...buildPdfHeader(
-      {
-        logoUrl: data.branding.logoUrl,
-        businessName: data.branding.businessName,
-        email: data.branding.email ?? undefined,
-        phone: data.branding.phone ?? undefined,
-      },
-      data.branding.brandColour,
-    ),
-    buildDocumentTitle('Call Sheet'),
-    ...buildBookingInfo(data),
-    buildCallTimeTable(data.segments, data.chairs),
-  ];
-
   return {
     pageSize: 'A4',
-    pageMargins: [54, 48, 54, 60],
-    defaultStyle: { font: 'Commissioner', fontSize: 10, color: '#1a1a1a', lineHeight: 1.4 },
-    styles: {
-      tableHeader: { font: 'Commissioner', fontSize: 8, bold: true, color: '#888888' },
+    pageMargins: [40, 38, 40, 54],
+    defaultStyle: {
+      font: 'Commissioner',
+      fontSize: 9,
+      color: CALL_SHEET_COLORS.ink,
+      lineHeight: 1.25,
     },
-    content,
-    footer: buildFooter(data.generatedAt),
+    styles: {
+      tableHeader: {
+        font: 'Commissioner',
+        fontSize: 7,
+        bold: true,
+        characterSpacing: 0.5,
+        color: CALL_SHEET_COLORS.muted,
+      },
+    },
+    content: [...buildHeader(data), ...buildCallSheetBody(data)],
+    footer: buildCallSheetFooter(data.generatedAt),
   };
 }
