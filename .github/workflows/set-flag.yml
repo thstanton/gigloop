@@ -106,9 +106,9 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ inputs.environment == 'prod' && 'https://www.gigloop.co.uk' || 'https://preprod.gigloop.co.uk' }}
     steps:
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
         with:
-          bun-version: '1.1.3'
+          node-version-file: .nvmrc
 
       - name: Set the variable — Railway restarts the service automatically
         env:
@@ -119,7 +119,7 @@ jobs:
           TARGET_SERVICE: ${{ inputs.environment == 'prod' && vars.RAILWAY_PROD_SERVICE || vars.RAILWAY_PREPROD_SERVICE }}
           TARGET_ENVIRONMENT: ${{ inputs.environment == 'prod' && vars.RAILWAY_PROD_ENVIRONMENT || vars.RAILWAY_PREPROD_ENVIRONMENT }}
         run: |
-          bunx @railway/cli@latest variable set "$FLAG=$VALUE" \
+          npx --yes @railway/cli@latest variable set "$FLAG=$VALUE" \
             --project "$TARGET_PROJECT" \
             --service "$TARGET_SERVICE" \
             --environment "$TARGET_ENVIRONMENT"
@@ -173,9 +173,11 @@ jobs:
             git checkout main
           fi
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+
         with:
-          bun-version: '1.1.3'
+
+          node-version-file: .nvmrc
 
       # `vercel env`/`vercel deploy` can run off VERCEL_ORG_ID/VERCEL_PROJECT_ID
       # env vars alone (proven by preprod.yml/release.yml's deploy step), but
@@ -187,7 +189,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.environment == 'prod' && secrets.VERCEL_PROJECT_ID || secrets.VERCEL_PREPROD_PROJECT_ID }}
-        run: bunx vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --token="$VERCEL_TOKEN"
+        run: npx --yes vercel@latest link --yes --project "$VERCEL_PROJECT_ID" --token="$VERCEL_TOKEN"
 
       # `env rm` then `env add` is not atomic — if `add` fails after `rm`
       # succeeds, the variable is left unset. That is fail-safe, not
@@ -202,8 +204,8 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.environment == 'prod' && secrets.VERCEL_PROJECT_ID || secrets.VERCEL_PREPROD_PROJECT_ID }}
         run: |
-          bunx vercel@latest env rm "$FLAG" production --yes --token="$VERCEL_TOKEN" || true
-          printf '%s' "$VALUE" | bunx vercel@latest env add "$FLAG" production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest env rm "$FLAG" production --yes --token="$VERCEL_TOKEN" || true
+          printf '%s' "$VALUE" | npx --yes vercel@latest env add "$FLAG" production --token="$VERCEL_TOKEN"
 
       # Remote build (same reasoning as preprod.yml / release.yml): building
       # in-runner would depend on `vercel pull`, which withholds Sensitive
@@ -214,7 +216,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ inputs.environment == 'prod' && secrets.VERCEL_PROJECT_ID || secrets.VERCEL_PREPROD_PROJECT_ID }}
-        run: bunx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+        run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
 
       - name: Summary
         if: always()

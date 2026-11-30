@@ -15,7 +15,7 @@ an overview for the human to decide what to improve — not real user research.
    *intents*, not UI steps.
 2. **Personas** — default: every file in `docs/uat/personas/`. The user may name
    a subset.
-3. **Environment** — local dev (`http://localhost:5173`, needs `bun run dev`
+3. **Environment** — local dev (`http://localhost:5173`, needs `npm run dev`
    running) or preprod (`https://preprod.gigloop.co.uk`). **Never prod.**
    Confirm the target app is reachable before spawning any executor.
 
@@ -35,7 +35,7 @@ Run personas **serially** — one browser session, pristine state each:
      "Known harness limitations" block covers the sign-up CAPTCHA and dev
      overlays — keep it in every executor prompt.
    - Established-user flows: executors share the seeded user; re-seed between
-     personas (`bun --filter @gigloop/api run seed`, local dev only — confirm
+     personas (`npm run seed -w @gigloop/api`, local dev only — confirm
      with the user before re-seeding anything else).
 4. After each executor returns, skim its journal for a wedged browser session
    (`playwright-cli -s=uat close` cleans up) before starting the next.

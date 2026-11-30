@@ -10,7 +10,7 @@
 # to anything, which is why apps/api/.env.example carries a placeholder and you
 # assemble the URL from these by hand. They are trivial on purpose: this
 # database is loopback-only and holds nothing but seed data that
-# `bun run db:reset` regenerates. If that ever stops being true, move them to a
+# `npm run db:reset` regenerates. If that ever stops being true, move them to a
 # gitignored root .env and read them here as ${POSTGRES_PASSWORD}.
 
 # Pinned so the project name doesn't follow the checkout directory (a worktree
@@ -42,7 +42,7 @@ services:
       - pgdata:/var/lib/postgresql
     healthcheck:
       # Makes `docker compose up -d --wait` mean "accepting connections",
-      # so `bun run db:up && bun run db:reset` works without a sleep.
+      # so `npm run db:up && npm run db:reset` works without a sleep.
       test: ['CMD-SHELL', 'pg_isready -U gigloop -d gigloop']
       interval: 2s
       timeout: 5s
