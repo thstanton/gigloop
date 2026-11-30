@@ -1320,6 +1320,11 @@ export interface BandPortalVenueAddress {
   country: string | null;
 }
 
+export interface BandPortalSelfPart {
+  role: string;
+  packageLabels: string[];
+}
+
 export interface BandPortalRosterView {
   bookingTitle: string | null;
   bookingDate: string;
@@ -1336,13 +1341,15 @@ export interface BandPortalRosterView {
 // and a response affordance instead of a status field. The fee is private to this scope.
 export interface BandPortalSelfView {
   responseMessage:
-    | 'Are you in for this gig?'
-    | "You've confirmed you're playing this gig."
-    | "You've declined this gig.";
+    | 'Can you play this gig?'
+    | "You're confirmed for this gig."
+    | "You said you can't make this one.";
   canRespond: boolean;
   sessionFee: string | null;
   /** `ownChairIds` drives the "You" label on `BandPortalRosterView.chairs`. */
   ownChairIds: string[];
+  parts: BandPortalSelfPart[];
+  firstPlayingTime: string | null;
 }
 
 // A cancelled booking renders identity and a banner band-side, everything else suppressed

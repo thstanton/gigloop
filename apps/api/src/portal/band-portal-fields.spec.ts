@@ -29,9 +29,9 @@ describe('BAND_PORTAL_FIELDS shape', () => {
     expect(sortStrings(Object.keys(view.self))).toEqual(selfKeys);
   });
 
-  it('declares exactly 9 roster fields and 4 self fields', () => {
+  it('declares exactly 9 roster fields and 6 self fields', () => {
     expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'roster')).toHaveLength(9);
-    expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'self')).toHaveLength(4);
+    expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'self')).toHaveLength(6);
     expect(BAND_PORTAL_FIELDS.some(({ key }) => key.toLowerCase().includes('status'))).toBe(false);
   });
 
@@ -61,10 +61,12 @@ describe('BAND_PORTAL_FIELDS shape', () => {
     const view = mapBandPortalView(baseInput({ self: { memberId: 'member-self', status: 'INVITED', sessionFee: null } }));
 
     expect(view.self).toEqual({
-      responseMessage: 'Are you in for this gig?',
+      responseMessage: 'Can you play this gig?',
       canRespond: true,
       sessionFee: null,
       ownChairIds: [],
+      parts: [],
+      firstPlayingTime: null,
     });
   });
 });
@@ -260,9 +262,57 @@ describe('mapBandPortalView — roster chairs', () => {
 describe('mapBandPortalView — self scope', () => {
   it('carries only the token member\'s own fee and plain-language answer', () => {
     const view = mapBandPortalView(baseInput({ self: { memberId: 'member-self', status: 'DECLINED', sessionFee: '200.00' } }));
-    expect(view.self.responseMessage).toBe("You've declined this gig.");
+    expect(view.self.responseMessage).toBe("You said you can't make this one.");
     expect(view.self.canRespond).toBe(false);
     expect(view.self.sessionFee).toBe('200.00');
+  });
+
+  it('projects only this player’s parts and finds their first time across played packages', () => {
+    const view = mapBandPortalView(
+      baseInput({
+        packages: [
+          { id: 'pkg-evening', label: 'Evening', icon: 'music', order: 0 },
+          { id: 'pkg-drinks', label: 'Drinks', icon: 'wine', order: 1 },
+          { id: 'pkg-unplayed', label: 'Ceremony', icon: 'music', order: 2 },
+        ],
+        sets: [
+          { order: 0, label: null, startTime: '19:30', duration: 45, packageId: 'pkg-evening' },
+          { order: 1, label: null, startTime: '18:00', duration: 30, packageId: 'pkg-drinks' },
+          { order: 2, label: null, startTime: '17:00', duration: 30, packageId: 'pkg-unplayed' },
+        ],
+        lineups: [
+          { id: 'lineup-evening', label: null, packageIds: ['pkg-evening'] },
+          { id: 'lineup-drinks', label: null, packageIds: ['pkg-drinks'] },
+          { id: 'lineup-unused', label: null, packageIds: ['pkg-unplayed'] },
+        ],
+        chairs: [
+          { id: 'chair-guitar', role: 'Guitar', lineupId: 'lineup-evening', memberId: 'member-self', memberName: 'Priya', memberStatus: 'CONFIRMED' },
+          { id: 'chair-vocals', role: 'Vocals', lineupId: 'lineup-drinks', memberId: 'member-self', memberName: 'Priya', memberStatus: 'CONFIRMED' },
+          { id: 'chair-other', role: 'Drums', lineupId: 'lineup-unused', memberId: 'member-other', memberName: 'Other', memberStatus: 'CONFIRMED' },
+        ],
+      }),
+    );
+
+    expect(view.self.parts).toEqual([
+      { role: 'Guitar', packageLabels: ['Evening'] },
+      { role: 'Vocals', packageLabels: ['Drinks'] },
+    ]);
+    expect(view.self.firstPlayingTime).toBe('18:00');
+  });
+
+  it('leaves first-playing time unset when the player’s packages have no timed sets', () => {
+    const view = mapBandPortalView(
+      baseInput({
+        packages: [{ id: 'pkg-evening', label: 'Evening', icon: 'music', order: 0 }],
+        sets: [{ order: 0, label: null, startTime: null, duration: 45, packageId: 'pkg-evening' }],
+        lineups: [{ id: 'lineup-self', label: null, packageIds: ['pkg-evening'] }],
+        chairs: [
+          { id: 'chair-self', role: 'Guitar', lineupId: 'lineup-self', memberId: 'member-self', memberName: 'Priya', memberStatus: 'CONFIRMED' },
+        ],
+      }),
+    );
+
+    expect(view.self.firstPlayingTime).toBeNull();
   });
 
   it('lists only this member\'s own chair ids, never another member\'s', () => {

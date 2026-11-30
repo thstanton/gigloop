@@ -111,10 +111,12 @@ describe('BandPortalService.getBandPortalData', () => {
       phone: '+44 7700 900000',
     });
     expect(result.self).toEqual({
-      responseMessage: "You've confirmed you're playing this gig.",
+      responseMessage: "You're confirmed for this gig.",
       canRespond: false,
       sessionFee: '150.00',
       ownChairIds: ['chair-1'],
+      parts: [{ role: 'Sax', packageLabels: ['Drinks'] }],
+      firstPlayingTime: null,
     });
     expect(result.roster.chairs).toEqual([
       { id: 'chair-1', role: 'Sax', memberName: 'Dave', callTimes: [] },
@@ -196,7 +198,7 @@ describe('BandPortalService.respondToInvite', () => {
     if (result.cancelled) throw new Error('expected the non-cancelled branch');
     expect(result.self).toEqual(
       expect.objectContaining({
-        responseMessage: "You've confirmed you're playing this gig.",
+        responseMessage: "You're confirmed for this gig.",
         canRespond: false,
       }),
     );
