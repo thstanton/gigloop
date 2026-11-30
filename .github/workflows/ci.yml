@@ -385,7 +385,9 @@ jobs:
       # optional peer on it means `npm ci --omit=dev` in the API Dockerfile ships it.
       - name: Audit runtime dependencies (high/critical fail)
         run: npm audit --omit=dev --audit-level=high
+      # `!cancelled()` so the full picture still reports when the step above fails.
       - name: Audit all dependencies (informational)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: npm audit
 
