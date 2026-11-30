@@ -132,7 +132,6 @@ function makeLineupRows(chairs: BandPortalRosterChair[], earlierPairs: Set<strin
   const repeatedPartsRow: Content[] = [
     {
       text: `${repeatedChairs.map(({ role }) => role).join(', ')} — as above`,
-      colSpan: 2,
       font: 'Commissioner',
       fontSize: 8,
       color: CALL_SHEET_COLORS.ink,
