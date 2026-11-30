@@ -52,8 +52,8 @@ export interface BandPortalRosterLineup {
   chairIds: string[];
 }
 
-// One band-facing logistics entry (ADR-0072 §4, ADR-0073 §2). Built-in keys use their frontend
-// label map; custom entries carry their own label in the booking's logistics JSON.
+// One band-facing logistics entry (ADR-0072 §4, ADR-0073 §2). Built-ins carry their portal label
+// from the ordered projection table; custom entries carry their stored label.
 export interface BandPortalLogisticsEntry {
   key: string;
   value: string;
@@ -163,16 +163,16 @@ type _SelfFieldsNoExtraRows = AssertNever<Exclude<SelfFieldKey, keyof BandPortal
 // declaration. `dressCode` is deliberately absent — the client's dress-code spec does not cross,
 // only the leader's own `outfits` implementation of it (ADR-0072 §4). This list determines built-in
 // display order; shared custom entries follow in their stored order.
-const BAND_SHARED_LOGISTICS_KEYS = [
-  'arrivalTime',
-  'soundCheckTime',
-  'finishTime',
-  'performanceSpace',
-  'foodProvided',
-  'greenRoom',
-  'equipmentRequired',
-  'travelPlan',
-  'outfits',
+const BAND_SHARED_LOGISTICS_FIELDS = [
+  { key: 'arrivalTime', label: 'Arrival time' },
+  { key: 'soundCheckTime', label: 'Soundcheck time' },
+  { key: 'finishTime', label: 'Finish time' },
+  { key: 'performanceSpace', label: 'Performance space' },
+  { key: 'foodProvided', label: 'Food provided' },
+  { key: 'greenRoom', label: 'Green room' },
+  { key: 'equipmentRequired', label: 'Equipment required' },
+  { key: 'travelPlan', label: 'Travel plan' },
+  { key: 'outfits', label: 'Outfits' },
 ] as const;
 
 export interface BandPortalMapperInput {
@@ -279,9 +279,9 @@ function readLogisticsMap(raw: unknown): RawLogisticsMap | null {
 }
 
 function buildBuiltInBandLogistics(map: RawLogisticsMap): BandPortalLogisticsEntry[] {
-  return BAND_SHARED_LOGISTICS_KEYS.flatMap((key) => {
+  return BAND_SHARED_LOGISTICS_FIELDS.flatMap(({ key, label }) => {
     const value = map[key]?.value;
-    return isNonEmptyString(value) ? [{ key, value }] : [];
+    return isNonEmptyString(value) ? [{ key, label, value }] : [];
   });
 }
 

@@ -1304,8 +1304,8 @@ export interface BandPortalRosterLineup {
   chairIds: string[];
 }
 
-// One band-facing logistics entry. Built-in keys look up their label in `LOGISTICS_FIELD_LABELS`;
-// custom entries include their stored label in the API projection.
+// One band-facing logistics entry. The API projection includes labels for built-ins and custom
+// entries; `label` remains optional for compatibility with older fixtures.
 export interface BandPortalLogisticsEntry {
   key: string;
   value: string;

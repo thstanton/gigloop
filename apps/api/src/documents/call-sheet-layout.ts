@@ -1,6 +1,6 @@
 import type { Content, ContentTable } from 'pdfmake/interfaces';
-import type { BandPortalRosterChair, BandPortalRosterLineup } from '../portal/band-portal-fields';
-import type { CallSheetPdfData } from './call-sheet-document';
+import type { BandPortalLogisticsEntry, BandPortalRosterChair, BandPortalRosterLineup } from '../portal/band-portal-fields';
+import { toCallSheetDayAnchor, type CallSheetDayAnchor, type CallSheetPdfData } from './call-sheet-document';
 
 export const CALL_SHEET_COLORS = {
   primary: '#234d3a',
@@ -40,12 +40,15 @@ function asMinutes(value: string): number | null {
 function buildRunningOrder(data: CallSheetPdfData): Content {
   const packageById = new Map(data.segments.map((segment) => [segment.id, segment]));
   const rows: Array<{ time: string; minutes: number | null; order: number; item: Content }> = [
-    ...data.dayAnchors.map((anchor, index) => ({
-      time: anchor.startTime,
-      minutes: asMinutes(anchor.startTime),
-      order: -3 + index,
-      item: { text: anchor.label, font: 'Commissioner', fontSize: 8 } satisfies Content,
-    })),
+    ...data.logistics
+      .map(toCallSheetDayAnchor)
+      .filter((anchor): anchor is CallSheetDayAnchor => anchor !== null)
+      .map((anchor, index) => ({
+        time: anchor.startTime,
+        minutes: asMinutes(anchor.startTime),
+        order: -3 + index,
+        item: { text: anchor.label, font: 'Commissioner', fontSize: 8 } satisfies Content,
+      })),
     ...data.sets.map((set) => {
       const packageLabel = set.packageId ? packageById.get(set.packageId)?.label : null;
       const itemLabel = set.label ?? `Set ${set.order + 1}`;
@@ -94,13 +97,6 @@ function buildRunningOrder(data: CallSheetPdfData): Content {
   return table;
 }
 
-function firstPlaying(chair: BandPortalRosterChair): string {
-  return chair.callTimes
-    .map(({ startTime }) => startTime)
-    .filter((time) => asMinutes(time) !== null)
-    .sort((a, b) => (asMinutes(a) ?? 0) - (asMinutes(b) ?? 0))[0] ?? '—';
-}
-
 function lineupName(lineup: BandPortalRosterLineup, partCount: number): string {
   if (lineup.label) return lineup.label;
   if (partCount === 1) return 'Solo';
@@ -109,44 +105,29 @@ function lineupName(lineup: BandPortalRosterLineup, partCount: number): string {
   return `${partCount}-piece`;
 }
 
-function makeChairRow(chair: BandPortalRosterChair): Content[] {
+function firstPlaying(chairs: BandPortalRosterChair[]): string {
+  return chairs
+    .flatMap((chair) => chair.callTimes.map(({ startTime }) => startTime))
+    .filter((time) => asMinutes(time) !== null)
+    .sort((a, b) => (asMinutes(a) ?? 0) - (asMinutes(b) ?? 0))[0] ?? '—';
+}
+
+function makeChairRow(chair: BandPortalRosterChair, lineupFirstPlaying: string): Content[] {
   return [
     { text: chair.role, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.ink },
     chair.memberName
       ? { text: chair.memberName, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.ink }
       : { text: 'tbc', font: 'Commissioner', fontSize: 8, italics: true, color: CALL_SHEET_COLORS.muted },
-    { text: firstPlaying(chair), font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+    { text: lineupFirstPlaying, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
   ];
 }
 
-function makeLineupRows(chairs: BandPortalRosterChair[], alreadyShown: Set<string>): Content[][] {
-  const repeatedRoles: string[] = [];
-  const rows = chairs.flatMap((chair) => {
-    const repeatedKey = chair.memberName ? `${chair.role}\u0000${chair.memberName}` : null;
-    if (repeatedKey && alreadyShown.has(repeatedKey)) {
-      repeatedRoles.push(chair.role);
-      return [];
-    }
-    if (repeatedKey) alreadyShown.add(repeatedKey);
-    return [makeChairRow(chair)];
-  });
-  if (repeatedRoles.length > 0) {
-    rows.push([
-      {
-        text: `${repeatedRoles.join(', ')} — as above`,
-        font: 'Commissioner',
-        fontSize: 8,
-        italics: true,
-        color: CALL_SHEET_COLORS.muted,
-      },
-      { text: '' },
-      { text: '' },
-    ]);
-  }
-  return rows;
+function makeLineupRows(chairs: BandPortalRosterChair[]): Content[][] {
+  const lineupFirstPlaying = firstPlaying(chairs);
+  return chairs.map((chair) => makeChairRow(chair, lineupFirstPlaying));
 }
 
-function buildLineupTable(chairs: BandPortalRosterChair[], alreadyShown: Set<string>): Content {
+function buildLineupTable(chairs: BandPortalRosterChair[]): Content {
   return {
     table: {
       widths: ['*', '*', 48],
@@ -154,9 +135,9 @@ function buildLineupTable(chairs: BandPortalRosterChair[], alreadyShown: Set<str
         [
           { text: 'PART', style: 'tableHeader' },
           { text: 'PLAYER', style: 'tableHeader' },
-          { text: 'FIRST PLAYING', style: 'tableHeader' },
+          { text: 'First playing', style: 'tableHeader' },
         ],
-        ...makeLineupRows(chairs, alreadyShown),
+        ...makeLineupRows(chairs),
       ],
     },
     layout: {
@@ -174,7 +155,6 @@ function buildLineupTable(chairs: BandPortalRosterChair[], alreadyShown: Set<str
 
 function buildLineupTables(data: CallSheetPdfData): Content[] {
   const chairById = new Map(data.chairs.map((chair) => [chair.id, chair]));
-  const alreadyShown = new Set<string>();
   return data.lineups.flatMap((lineup) => {
     const chairs = lineup.chairIds
       .map((chairId) => chairById.get(chairId))
@@ -190,8 +170,51 @@ function buildLineupTables(data: CallSheetPdfData): Content[] {
       color: CALL_SHEET_COLORS.ink,
       margin: [0, 4, 0, 5],
     };
-    return [heading, buildLineupTable(chairs, alreadyShown)];
+    return [heading, buildLineupTable(chairs)];
   });
+}
+
+function onTheDayRows(data: CallSheetPdfData): Content[][] {
+  const rows: Content[][] = data.logistics
+    .filter((entry) => toCallSheetDayAnchor(entry) === null)
+    .map((entry: BandPortalLogisticsEntry) => [
+      { text: entry.label ?? entry.key, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+      { text: entry.value, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.ink },
+    ]);
+
+  if (data.venueParkingInfo) {
+    rows.push([
+      { text: 'Parking', font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+      { text: data.venueParkingInfo, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.ink },
+    ]);
+  }
+  if (data.venueAccessInfo) {
+    rows.push([
+      { text: 'Access', font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.muted },
+      { text: data.venueAccessInfo, font: 'Commissioner', fontSize: 8, color: CALL_SHEET_COLORS.ink },
+    ]);
+  }
+  return rows;
+}
+
+function buildOnTheDay(data: CallSheetPdfData): Content[] {
+  const rows = onTheDayRows(data);
+  if (rows.length === 0) return [];
+  return [
+    sectionHeading('On the day', 515),
+    {
+      table: { widths: [100, '*'], body: rows },
+      layout: {
+        hLineWidth: () => 0,
+        vLineWidth: () => 0,
+        paddingTop: () => 3,
+        paddingBottom: () => 3,
+        paddingLeft: () => 0,
+        paddingRight: () => 4,
+      },
+      margin: [0, 0, 0, 14],
+    },
+  ];
 }
 
 function buildContact(data: CallSheetPdfData): Content[] {
@@ -239,6 +262,7 @@ export function buildCallSheetBody(data: CallSheetPdfData): Content[] {
       columnGap: 20,
       margin: [0, 0, 0, 16],
     },
+    ...buildOnTheDay(data),
     ...buildContact(data),
   ];
 }
