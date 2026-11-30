@@ -232,7 +232,7 @@ export default function ContactsListPage() {
       </div>
 
       {/* Role filter row */}
-      <div className="flex gap-1 mb-4 border-b border-border">
+      <div className="flex gap-1 mb-4 border-b border-border overflow-x-auto overflow-y-hidden scrollbar-none">
         {(
           [null, ...PRIMARY_ROLE_ORDER.filter((r) => r !== 'BAND_MEMBER' || isEnabled('VITE_FEATURE_BAND_MEMBERS'))] as Array<ContactPrimaryRole | null>
         ).map((role) => {
