@@ -22,6 +22,8 @@ export const callSheetWeddingFixture: CallSheetPdfData = {
     postcode: 'HT1 1AA',
     country: 'United Kingdom',
   },
+  venueParkingInfo: 'Use the south gate for player parking.',
+  venueAccessInfo: 'Step-free entrance on the east side.',
   segments: [
     { id: 'ceremony', label: 'Ceremony', icon: 'music', order: 0 },
     { id: 'drinks', label: 'Drinks', icon: 'music', order: 1 },
@@ -60,10 +62,15 @@ export const callSheetWeddingFixture: CallSheetPdfData = {
     { id: 'part-guitar', role: 'Guitar', memberName: null, callTimes: [{ segmentId: 'evening', segmentLabel: 'Evening', startTime: '20:00' }] },
     { id: 'part-drums', role: 'Drums', memberName: null, callTimes: [{ segmentId: 'evening', segmentLabel: 'Evening', startTime: '20:00' }] },
   ],
-  dayAnchors: [
-    { label: 'Arrive', startTime: '12:00' },
-    { label: 'Soundcheck', startTime: '13:00' },
-    { label: 'Finish', startTime: '23:00' },
+  logistics: [
+    { key: 'arrivalTime', label: 'Arrival time', value: '12:00' },
+    { key: 'soundCheckTime', label: 'Soundcheck time', value: '13:00' },
+    { key: 'finishTime', label: 'Finish time', value: '23:00' },
+    { key: 'performanceSpace', label: 'Performance space', value: 'Inside the oak barn.' },
+    { key: 'foodProvided', label: 'Food provided', value: 'Hot meal for all players.' },
+    { key: 'travelPlan', label: 'Travel plan', value: 'Meet at the south entrance.' },
+    { key: 'outfits', label: 'Outfits', value: 'Black suits and white shirts.' },
+    { key: 'customField1', label: 'Load-in', value: 'Use the side door after 11:30.' },
   ],
   generatedAt: '14 Nov 2026, 10:00',
 };

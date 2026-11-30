@@ -12,12 +12,25 @@ jest.mock('./invoice-document', () => {
   const actual = jest.requireActual('./invoice-document');
   return { ...actual, buildInvoiceDefinition: jest.fn(actual.buildInvoiceDefinition) };
 });
+// Structural guard for B7: the call sheet must consume the band's shared portal projection rather
+// than maintain a second roster/logistics allowlist of its own.
+jest.mock('../portal/band-portal-fields', () => {
+  const actual = jest.requireActual('../portal/band-portal-fields');
+  return { ...actual, buildRosterView: jest.fn(actual.buildRosterView) };
+});
+jest.mock('./call-sheet-document', () => {
+  const actual = jest.requireActual('./call-sheet-document');
+  return { ...actual, buildCallSheetDefinition: jest.fn(actual.buildCallSheetDefinition) };
+});
 
 import { DocumentsService, assertOwnAssetUrl } from './documents.service';
 import { DocumentsRepository } from './documents.repository';
 import { StorageService } from '../storage/storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveDocumentVisibility } from '../portal/portal-visibility';
+import { buildRosterView } from '../portal/band-portal-fields';
+import type { BandPortalRosterView } from '../portal/band-portal-fields';
+import { buildCallSheetDefinition } from './call-sheet-document';
 import type { SongListPdfData } from './song-list-document';
 import { buildInvoiceDefinition } from './invoice-document';
 
@@ -478,6 +491,15 @@ describe('DocumentsService.generateAndStoreInvoicePdf (bill-to address, #1096)',
 // no `Document` row, and a send (the row-on-send capability this issue creates for #881) creates
 // exactly one, with no replace-existing (unlike the invoice/song-list generators above).
 describe('DocumentsService.generateCallSheetPdfBuffer / generateAndStoreCallSheetPdf (#893)', () => {
+  const actualBuildRosterView = jest.requireActual<typeof import('../portal/band-portal-fields')>(
+    '../portal/band-portal-fields',
+  ).buildRosterView;
+
+  beforeEach(() => {
+    jest.mocked(buildRosterView).mockReset().mockImplementation(actualBuildRosterView);
+    jest.mocked(buildCallSheetDefinition).mockClear();
+  });
+
   const booking = {
     title: 'The Hartley Wedding',
     date: new Date('2027-06-12T00:00:00Z'),
@@ -518,6 +540,48 @@ describe('DocumentsService.generateCallSheetPdfBuffer / generateAndStoreCallShee
     } as unknown as StorageService;
     return { service: new DocumentsService(prisma, repo, storage), prisma, repo, storage };
   }
+
+  it('passes the shared portal roster projection straight into the call-sheet builder', async () => {
+    const projectedRoster: BandPortalRosterView = {
+      bookingTitle: 'Projected title',
+      bookingDate: '2027-06-12T00:00:00.000Z',
+      venueName: 'Projected venue',
+      venueAddress: null,
+      venueLatitude: null,
+      venueLongitude: null,
+      venueParkingInfo: 'Projection parking',
+      venueAccessInfo: 'Projection access',
+      sets: [],
+      segments: [],
+      lineups: [],
+      chairs: [],
+      logistics: [
+        { key: 'arrivalTime', label: 'Arrival time', value: '12:00' },
+        { key: 'customField17', label: 'Projection-only field', value: 'Projection-only value' },
+      ],
+    };
+    jest.mocked(buildRosterView).mockReset().mockReturnValue(projectedRoster);
+
+    const { service } = makeService();
+    await service.generateCallSheetPdfBuffer('u1', 'b1');
+
+    expect(buildRosterView).toHaveBeenCalledTimes(1);
+    const [pdfData] = jest.mocked(buildCallSheetDefinition).mock.calls[0];
+    expect(pdfData).toEqual(expect.objectContaining({
+      bookingTitle: projectedRoster.bookingTitle,
+      bookingDate: projectedRoster.bookingDate,
+      venueName: projectedRoster.venueName,
+      venueParkingInfo: projectedRoster.venueParkingInfo,
+      venueAccessInfo: projectedRoster.venueAccessInfo,
+      segments: projectedRoster.segments,
+      sets: projectedRoster.sets,
+      lineups: projectedRoster.lineups,
+      chairs: projectedRoster.chairs,
+      logistics: projectedRoster.logistics,
+    }));
+    expect(pdfData.logistics).toBe(projectedRoster.logistics);
+    expect(pdfData).not.toHaveProperty('self');
+  });
 
   it('generates a valid PDF, scoped to the caller\'s own booking, without storing anything', async () => {
     const { service, prisma, repo, storage } = makeService();

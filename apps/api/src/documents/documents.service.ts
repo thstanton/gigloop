@@ -9,7 +9,7 @@ import { StorageService } from '../storage/storage.service';
 import { DocumentsRepository } from './documents.repository';
 import { buildInvoiceDefinition, type InvoicePdfData } from './invoice-document';
 import { buildSongListDefinition, type SongListPdfData } from './song-list-document';
-import { buildCallSheetDefinition, type CallSheetDayAnchor, type CallSheetPdfData } from './call-sheet-document';
+import { buildCallSheetDefinition, type CallSheetPdfData } from './call-sheet-document';
 import { renderTiptapToPdfmake } from '../mail/tiptap-pdfmake';
 import { buildDocumentTitle, buildPdfHeader, buildPdfFooter } from './pdf-shared';
 import { buildLetterhead, formatAddress, type PostalAddress } from './letterhead';
@@ -19,7 +19,7 @@ import {
   resolveDocumentVisibility,
   type DocumentPortalVisibilityVerdict,
 } from '../portal/portal-visibility';
-import { buildRosterView, type BandPortalLogisticsEntry } from '../portal/band-portal-fields';
+import { buildRosterView } from '../portal/band-portal-fields';
 import { bandPortalVenueSelect, bandPortalChairSelect, bandPortalLineupSelect } from '../portal/band-portal.repository';
 import { setSelect, packageSelect } from '../bookings/bookings.repository';
 import type { BandMemberStatus } from '../bookings/band-member-status';
@@ -28,19 +28,6 @@ import type { BandMemberStatus } from '../bookings/band-member-status';
 // regardless of where the process was started from.
 const require_ = createRequire(__filename);
 const pdfmake = require_('pdfmake');
-
-function toCallSheetDayAnchor(entry: BandPortalLogisticsEntry): CallSheetDayAnchor | null {
-  switch (entry.key) {
-    case 'arrivalTime':
-      return { label: 'Arrive', startTime: entry.value };
-    case 'soundCheckTime':
-      return { label: 'Soundcheck', startTime: entry.value };
-    case 'finishTime':
-      return { label: 'Finish', startTime: entry.value };
-    default:
-      return null;
-  }
-}
 
 const fontDir = join(dirname(require_.resolve('pdfmake/package.json')), 'build/fonts/Roboto');
 const customFontsDir = join(dirname(__filename), 'fonts');
@@ -505,9 +492,9 @@ export class DocumentsService {
 
   // Fetched with the same narrow selects the band portal itself uses (`band-portal.repository.ts`)
   // and mapped through `buildRosterView` — the same field wall (`BAND_PORTAL_FIELDS`) — so the call
-  // sheet and the portal cannot drift apart (ADR-0073 §1). Only the three whole-booking time
-  // anchors are passed into this ticket's running order; B7 adds the rest of the shared logistics
-  // block to the printed "On the day" section.
+  // sheet and the portal cannot drift apart (ADR-0084 §4). The complete projection is passed through
+  // unchanged; the PDF layout separates the generic time anchors from the remaining "On the day"
+  // rows using the same projected entries.
   private async buildCallSheetPdfData(userId: string, bookingId: string): Promise<CallSheetPdfData> {
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, userId },
@@ -561,13 +548,13 @@ export class DocumentsService {
       bookingDate: roster.bookingDate,
       venueName: roster.venueName,
       venueAddress: roster.venueAddress,
+      venueParkingInfo: roster.venueParkingInfo,
+      venueAccessInfo: roster.venueAccessInfo,
       segments: roster.segments,
       sets: roster.sets,
       lineups: roster.lineups,
       chairs: roster.chairs,
-      dayAnchors: roster.logistics
-        .map(toCallSheetDayAnchor)
-        .filter((anchor): anchor is CallSheetDayAnchor => anchor !== null),
+      logistics: roster.logistics,
       generatedAt: this.formatGeneratedAt(new Date()),
     };
   }
