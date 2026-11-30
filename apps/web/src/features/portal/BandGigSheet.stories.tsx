@@ -92,12 +92,8 @@ const ACTIVE_DATA: ActiveBandPortalData = {
   },
 };
 
-// The custom-entry label is part of the upcoming portal projection. Keep it local to this
-// story-first fixture rather than widening the API type before the projection is implemented.
-const ON_THE_DAY_WITH_CUSTOM_LOGISTICS: Array<
-  BandPortalRosterView['logistics'][number] & { label?: string }
-> = [
-  { key: 'arrivalTime', value: '16:30' },
+const ON_THE_DAY_WITH_CUSTOM_LOGISTICS: BandPortalRosterView['logistics'] = [
+  { key: 'performanceSpace', value: 'Marquee stage' },
   { key: 'customField1', label: 'Parking instructions', value: 'Use the south gate.' },
 ];
 
@@ -320,8 +316,8 @@ export const OnTheDayWithCustom: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('On the day')).toBeVisible();
-    await expect(canvas.getByText('Arrival time')).toBeVisible();
-    await expect(canvas.getByText('16:30')).toBeVisible();
+    await expect(canvas.getByText('Performance space')).toBeVisible();
+    await expect(canvas.getByText('Marquee stage')).toBeVisible();
     await expect(canvas.getByText('Parking instructions')).toBeVisible();
     await expect(canvas.getByText('Use the south gate.')).toBeVisible();
   },

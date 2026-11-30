@@ -19,8 +19,8 @@ import type {
   BandPortalSelfView,
 } from '@/types/api';
 
-function logisticsLabel(key: string): string {
-  return (LOGISTICS_FIELD_LABELS as Record<string, string>)[key] ?? key;
+function logisticsLabel(entry: BandPortalRosterView['logistics'][number]): string {
+  return entry.label ?? (LOGISTICS_FIELD_LABELS as Record<string, string>)[entry.key] ?? entry.key;
 }
 
 function formatDate(iso: string): string {
@@ -363,7 +363,7 @@ function Logistics({ roster }: { roster: BandPortalRosterView }) {
   return (
     <Card title="On the day" className="mb-4">
       {details.map((entry) => (
-        <LabelValue key={entry.key} label={logisticsLabel(entry.key)}>
+        <LabelValue key={entry.key} label={logisticsLabel(entry)}>
           {entry.value}
         </LabelValue>
       ))}

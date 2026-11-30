@@ -124,6 +124,7 @@ export const CustomShared: Story = {
   name: 'A custom logistics field is shared with the band',
   args: {
     initialLogistics: {
+      performanceSpace: { value: 'Main hall', shareWithBand: true, shareWithClient: false },
       customField1: {
         label: 'Parking instructions',
         value: 'Use the south gate',
@@ -133,6 +134,7 @@ export const CustomShared: Story = {
     },
   },
   play: async ({ canvas }) => {
+    await expect(canvas.getByLabelText('Performance space')).toHaveValue('Main hall');
     await expect(canvas.getByText('Parking instructions')).toBeVisible();
     await expect(canvas.getByText('Use the south gate')).toBeVisible();
     await expect(canvas.getByRole('switch', { name: 'Share with band' })).toBeChecked();
@@ -145,18 +147,35 @@ export const CustomNotShared: Story = {
   name: 'A custom logistics field is not shared with the band by default',
   args: {
     initialLogistics: {
+      performanceSpace: { value: 'Main hall', shareWithBand: true, shareWithClient: false },
       customField1: {
         label: 'Parking instructions',
         value: 'Use the south gate',
         shareWithBand: false,
-        shareWithClient: false,
+        shareWithClient: true,
       },
     },
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas }) => {
+    await expect(canvas.getByLabelText('Performance space')).toHaveValue('Main hall');
     await expect(canvas.getByText('Parking instructions')).toBeVisible();
     await expect(canvas.getByText('Use the south gate')).toBeVisible();
-    await expect(canvas.getByRole('switch', { name: 'Share with band' })).not.toBeChecked();
+    const shareWithBand = canvas.getByRole('switch', { name: 'Share with band' });
+    await expect(shareWithBand).not.toBeChecked();
     await expect(canvas.getAllByRole('switch')).toHaveLength(1);
+
+    await userEvent.click(shareWithBand);
+    await expect(shareWithBand).toBeChecked();
+    await userEvent.click(canvas.getByRole('button', { name: /^save$/i }));
+
+    await expect(args.onSave).toHaveBeenCalledWith({
+      performanceSpace: { value: 'Main hall', shareWithBand: true, shareWithClient: false },
+      customField1: {
+        value: 'Use the south gate',
+        label: 'Parking instructions',
+        shareWithBand: true,
+        shareWithClient: true,
+      },
+    });
   },
 };

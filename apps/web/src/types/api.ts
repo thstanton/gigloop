@@ -1304,11 +1304,12 @@ export interface BandPortalRosterLineup {
   chairIds: string[];
 }
 
-// One `shareWithBand` logistics entry — `key` looks up its label in `LOGISTICS_FIELD_LABELS`
-// (lib/constants.ts), which the API can't share directly (no package boundary between the apps).
+// One band-facing logistics entry. Built-in keys look up their label in `LOGISTICS_FIELD_LABELS`;
+// custom entries include their stored label in the API projection.
 export interface BandPortalLogisticsEntry {
   key: string;
   value: string;
+  label?: string;
 }
 
 export interface BandPortalVenueAddress {
