@@ -3,6 +3,7 @@ import {
   bandPortalChairSelect,
   bandPortalLineupSelect,
   bandPortalMemberSelect,
+  bandPortalVenueSelect,
 } from './band-portal.repository';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -84,6 +85,28 @@ describe('bandPortalLineupSelect', () => {
       label: true,
       packages: { select: { packageId: true } },
     });
+  });
+});
+
+describe('bandPortalVenueSelect', () => {
+  it('selects only the venue fields declared for the band portal', () => {
+    expect(bandPortalVenueSelect).toEqual({
+      name: true,
+      addressLine1: true,
+      addressLine2: true,
+      city: true,
+      county: true,
+      postcode: true,
+      country: true,
+      latitude: true,
+      longitude: true,
+      parkingInfo: true,
+      accessInfo: true,
+    });
+    expect(bandPortalVenueSelect).not.toHaveProperty('email');
+    expect(bandPortalVenueSelect).not.toHaveProperty('phone');
+    expect(bandPortalVenueSelect).not.toHaveProperty('equipmentAvailable');
+    expect(bandPortalVenueSelect).not.toHaveProperty('notes');
   });
 });
 

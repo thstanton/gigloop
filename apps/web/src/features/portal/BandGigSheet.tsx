@@ -4,8 +4,11 @@ import { usePortalTheme } from './usePortalTheme';
 import { BandResponseBar, type BandResponseValue } from './BandResponseBar';
 import { PreviewBanner } from '../../pages/portal/PreviewBanner';
 import { lineupSizeName } from '../bookings/bandParts';
+import { VenueMapWidget } from '@/components/common/VenueMapWidget';
 import { Card } from '@/components/common/Card';
 import { LabelValue } from '@/components/common/LabelValue';
+import { SubLabel } from '@/components/common/SubLabel';
+import { Button } from '@/components/ui/button';
 import { LOGISTICS_FIELD_LABELS } from '@/lib/constants';
 import { getBandCalendarUrl, getBandCallSheetUrl } from '@/lib/portalApi';
 import type {
@@ -68,15 +71,14 @@ function formatFee(fee: string): string {
 // rather than the admin app's light-mode `text-foreground`/`text-muted`, which would render
 // dark-on-dark under a BOLD theme's `#2a2a2a` shell.
 function GigIdentity({
-  roster,
   branding,
+  roster,
   theme,
 }: {
   roster: BandPortalRosterView;
   branding: BandPortalData['branding'];
   theme: ReturnType<typeof usePortalTheme>;
 }) {
-  const addressLine = formatVenueAddress(roster.venueAddress);
   return (
     <div className="mb-6 space-y-2">
       <p className={`text-base ${theme.mutedText}`}>{branding.businessName} invites you to play</p>
@@ -85,16 +87,62 @@ function GigIdentity({
         <CalendarDays className="h-4 w-4 flex-shrink-0" />
         {formatDate(roster.bookingDate)}
       </p>
-      {roster.venueName && (
-        <p className={`flex items-start gap-2 text-base ${theme.mutedText}`}>
-          <MapPin className="h-4 w-4 flex-shrink-0 mt-0.5" />
-          <span>
-            {roster.venueName}
-            {addressLine && <span className="block text-base">{addressLine}</span>}
-          </span>
-        </p>
-      )}
     </div>
+  );
+}
+
+function mapsSearchUrl(roster: BandPortalRosterView): string | null {
+  const hasCoordinates = roster.venueLatitude !== null && roster.venueLongitude !== null;
+  const query = hasCoordinates
+    ? `${roster.venueLatitude},${roster.venueLongitude}`
+    : formatVenueAddress(roster.venueAddress);
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+}
+
+function Where({ roster }: { roster: BandPortalRosterView }) {
+  if (!roster.venueName && !roster.venueAddress && !roster.venueParkingInfo && !roster.venueAccessInfo) return null;
+
+  const mapsUrl = mapsSearchUrl(roster);
+  const addressLine = formatVenueAddress(roster.venueAddress);
+  const hasCoordinates = roster.venueLatitude !== null && roster.venueLongitude !== null;
+  const hasMapOrDetails = hasCoordinates || Boolean(roster.venueParkingInfo || roster.venueAccessInfo);
+  return (
+    <section className="mb-4 space-y-3">
+      <div>
+        <SubLabel>Where</SubLabel>
+        {roster.venueName && <p className="mt-1 text-base font-semibold text-foreground">{roster.venueName}</p>}
+        {addressLine && <p className="mt-0.5 text-base text-muted">{addressLine}</p>}
+      </div>
+      {hasMapOrDetails && (
+        <VenueMapWidget
+          venue={{
+            name: roster.venueName ?? '',
+            email: null,
+            phone: null,
+            addressLine1: roster.venueAddress?.line1 ?? null,
+            addressLine2: roster.venueAddress?.line2 ?? null,
+            city: roster.venueAddress?.city ?? null,
+            postcode: roster.venueAddress?.postcode ?? null,
+            latitude: roster.venueLatitude,
+            longitude: roster.venueLongitude,
+            parkingInfo: roster.venueParkingInfo,
+            accessInfo: roster.venueAccessInfo,
+            equipmentAvailable: null,
+          }}
+          showHeader={false}
+          showAddress={false}
+          hideMapWhenNoCoordinates
+        />
+      )}
+      {mapsUrl && (
+        <Button asChild className="w-full">
+          <a href={mapsUrl} target="_blank" rel="noopener noreferrer">
+            <MapPin aria-hidden="true" />
+            Open in Maps
+          </a>
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -409,6 +457,7 @@ export function BandGigSheet({
             <div className="md:grid md:grid-cols-[1fr_280px] md:gap-8 md:items-start pb-24">
               <div>
                 <GigIdentity roster={data.roster} branding={data.branding} theme={theme} />
+                <Where roster={data.roster} />
                 <SelfPanel roster={data.roster} self={data.self} token={token} theme={theme} />
                 <RunningOrder roster={data.roster} />
                 <Roster roster={data.roster} self={data.self} />

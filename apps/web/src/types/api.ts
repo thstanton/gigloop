@@ -1330,6 +1330,10 @@ export interface BandPortalRosterView {
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   sets: BandPortalRunningOrderSet[];
   segments: BandPortalSegment[];
   lineups: BandPortalRosterLineup[];

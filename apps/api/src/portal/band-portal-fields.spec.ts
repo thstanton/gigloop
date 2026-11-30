@@ -29,9 +29,10 @@ describe('BAND_PORTAL_FIELDS shape', () => {
     expect(sortStrings(Object.keys(view.self))).toEqual(selfKeys);
   });
 
-  it('declares exactly 9 roster fields and 6 self fields', () => {
-    expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'roster')).toHaveLength(9);
+  it('declares exactly 13 roster fields and 6 self fields, each with a reason', () => {
+    expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'roster')).toHaveLength(13);
     expect(BAND_PORTAL_FIELDS.filter((f) => f.scope === 'self')).toHaveLength(6);
+    expect(BAND_PORTAL_FIELDS.every((field) => field.reason.trim().length > 0)).toBe(true);
     expect(BAND_PORTAL_FIELDS.some(({ key }) => key.toLowerCase().includes('status'))).toBe(false);
   });
 
@@ -88,20 +89,32 @@ describe('mapBandPortalView — venue', () => {
     const view = mapBandPortalView(baseInput({ venue: null }));
     expect(view.roster.venueName).toBeNull();
     expect(view.roster.venueAddress).toBeNull();
+    expect(view.roster.venueLatitude).toBeNull();
+    expect(view.roster.venueLongitude).toBeNull();
+    expect(view.roster.venueParkingInfo).toBeNull();
+    expect(view.roster.venueAccessInfo).toBeNull();
   });
 
-  it('carries name and structured address fields only', () => {
+  it('carries venue identity, address, coordinates, parking and access without other CRM details', () => {
+    const venue = {
+      name: 'The Old Barn',
+      addressLine1: '1 Barn Lane',
+      addressLine2: null,
+      city: 'Bath',
+      county: 'Somerset',
+      postcode: 'BA1 1AA',
+      country: 'GB',
+      latitude: 51.3813,
+      longitude: -2.359,
+      parkingInfo: 'Guest parking beside the south entrance.',
+      accessInfo: 'Use the step-free entrance on the east side.',
+      email: 'venue@example.com',
+      phone: '+44 20 1234 5678',
+      equipmentAvailable: 'Full PA',
+    };
     const view = mapBandPortalView(
       baseInput({
-        venue: {
-          name: 'The Old Barn',
-          addressLine1: '1 Barn Lane',
-          addressLine2: null,
-          city: 'Bath',
-          county: 'Somerset',
-          postcode: 'BA1 1AA',
-          country: 'GB',
-        },
+        venue,
       }),
     );
     expect(view.roster.venueName).toBe('The Old Barn');
@@ -113,6 +126,14 @@ describe('mapBandPortalView — venue', () => {
       postcode: 'BA1 1AA',
       country: 'GB',
     });
+    expect(view.roster.venueLatitude).toBe(51.3813);
+    expect(view.roster.venueLongitude).toBe(-2.359);
+    expect(view.roster.venueParkingInfo).toBe('Guest parking beside the south entrance.');
+    expect(view.roster.venueAccessInfo).toBe('Use the step-free entrance on the east side.');
+    const serialised = JSON.stringify(view);
+    expect(serialised).not.toContain(venue.email);
+    expect(serialised).not.toContain(venue.phone);
+    expect(serialised).not.toContain(venue.equipmentAvailable);
   });
 });
 

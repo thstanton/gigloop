@@ -40,6 +40,10 @@ const ACTIVE_DATA: ActiveBandPortalData = {
       postcode: 'BA1 1AA',
       country: 'GB',
     },
+    venueLatitude: null,
+    venueLongitude: null,
+    venueParkingInfo: null,
+    venueAccessInfo: null,
     sets: [
       { order: 0, label: null, startTime: '17:30', duration: 30, packageId: 'pkg-drinks' },
       { order: 1, label: 'First set', startTime: '19:00', duration: 45, packageId: 'pkg-evening' },
@@ -411,7 +415,11 @@ export const WithMap: Story = {
     await expect(canvas.getByText('Guest parking is available beside the south entrance.')).toBeVisible();
     await expect(canvas.getByText('Access', { exact: true })).toBeVisible();
     await expect(canvas.getByText('Use the step-free entrance on the east side.')).toBeVisible();
-    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
+    await expect(canvas.getByRole('region', { name: 'Map of The Old Barn' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/search/?api=1&query=51.3813%2C-2.359',
+    );
   },
 };
 
@@ -421,7 +429,13 @@ export const NoCoordinates: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText('Where', { exact: true })).toBeVisible();
     await expect(canvas.getByText('1 Barn Lane, Bath, Somerset, BA1 1AA, GB')).toBeVisible();
-    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('Guest parking is available beside the south entrance.')).toBeVisible();
+    await expect(canvas.getByText('Use the step-free entrance on the east side.')).toBeVisible();
+    await expect(canvas.queryByRole('region', { name: 'Map of The Old Barn' })).not.toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toHaveAttribute(
+      'href',
+      'https://www.google.com/maps/search/?api=1&query=1%20Barn%20Lane%2C%20Bath%2C%20Somerset%2C%20BA1%201AA%2C%20GB',
+    );
   },
 };
 
@@ -433,6 +447,7 @@ export const NoParkingOrAccess: Story = {
     await expect(canvas.getByText('The Old Barn', { exact: true })).toBeVisible();
     await expect(canvas.queryByText('Parking', { exact: true })).not.toBeInTheDocument();
     await expect(canvas.queryByText('Access', { exact: true })).not.toBeInTheDocument();
-    await expect(canvas.getByText('Open in Maps', { exact: true })).toBeVisible();
+    await expect(canvas.getByRole('region', { name: 'Map of The Old Barn' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Open in Maps' })).toBeVisible();
   },
 };
