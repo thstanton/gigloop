@@ -118,8 +118,20 @@ test.describe('booking checklist lifecycle', () => {
       )?.state;
     await expect.poll(briefStep).toBe('PENDING');
     expect(await briefedGoal()).toBe('PENDING');
-    await page.goto(`/admin/bookings/${fixture.bookingId}?sheet=band`);
-    await page.getByRole('button', { name: 'Send final details to E2E Lifecycle Customer' }).click();
+    // Since ADR-0084 (#1107) final details are sent from the player's `⋯` menu on the Players card
+    // (Info tab on mobile; always on screen on desktop). The menu diverges by layout like the goal
+    // overflow below: mobile is a bottom sheet of buttons, desktop a dropdown of menuitems.
+    await page.goto(`/admin/bookings/${fixture.bookingId}`);
+    if (!wide) await checklist.getByRole('tab', { name: 'Info' }).click();
+    await checklist.getByRole('button', { name: 'Actions for E2E Lifecycle Customer' }).click();
+    if (wide) {
+      await page.getByRole('menuitem', { name: 'Send final details' }).click();
+    } else {
+      await page
+        .getByRole('dialog', { name: 'E2E Lifecycle Customer' })
+        .getByRole('button', { name: 'Send final details' })
+        .click();
+    }
     const compose = page.getByRole('dialog', { name: 'Compose final details' });
     const sendFinalDetails = compose.getByRole('button', { name: 'Send email' });
     await expect(sendFinalDetails).toBeEnabled();

@@ -114,6 +114,11 @@ export const FullGig: Story = {
     await expect(canvas.queryByText('Still to sort')).not.toBeInTheDocument();
 
     await expect(canvas.getByText('Ana Rossi')).toBeVisible();
+    // Each answer group is a labelled group, so a player's answer is readable from the structure.
+    const confirmed = within(canvas.getByRole('group', { name: 'Confirmed' }));
+    await expect(confirmed.getByRole('button', { name: 'Ana Rossi' })).toBeVisible();
+    const waiting = within(canvas.getByRole('group', { name: 'Waiting on' }));
+    await expect(waiting.getByRole('button', { name: 'Priya Shah' })).toBeVisible();
     await expect(canvas.getByText('Bass · Drinks, Wedding breakfast, Evening')).toBeVisible();
     await expect(canvas.getByText('Keys · all day')).toBeVisible();
     await expect(canvas.getByText('Guitar · Evening')).toBeVisible();

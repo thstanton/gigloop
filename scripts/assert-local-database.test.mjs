@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLocalDatabaseUrl, resolveDatabaseUrl, targetDescription } from './assert-local-database.mjs';
 
-// #906 — the guard in front of `bun run db:reset`. `prisma migrate reset --force`
+// #906 — the guard in front of `npm run db:reset`. `prisma migrate reset --force`
 // drops every table in whatever DATABASE_URL resolves to, and `--force` removes
 // Prisma's own confirmation prompt. Local dev used to point at a copy-on-write
 // branch of the *production* Neon project, so a developer whose apps/api/.env

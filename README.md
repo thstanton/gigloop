@@ -23,7 +23,7 @@ GigLoop treats every booking as a small project. It tracks the gig from first en
 |------|-------|
 | **Web** (`apps/web`) | React 18, Vite, React Router v7, TanStack Query & Table, Tailwind CSS, Radix UI, Tiptap (rich text), Clerk, Storybook |
 | **API** (`apps/api`) | NestJS 11, Prisma 6 + Neon (serverless Postgres), Clerk, Cloudflare R2 (S3 SDK), Resend, pdfmake, Swagger |
-| **Tooling** | bun workspaces, Playwright (e2e), Vitest / Jest, ESLint, GitHub Actions |
+| **Tooling** | npm workspaces, Playwright (e2e), Vitest / Jest, ESLint, GitHub Actions |
 
 ---
 
@@ -45,7 +45,7 @@ GigLoop treats every booking as a small project. It tracks the gig from first en
 ### Prerequisites
 
 - **Node 24** (see `.nvmrc` — `nvm use` picks it up)
-- **[Bun](https://bun.sh)** as the package manager and task runner
+- **Node.js 24** (the version in `.nvmrc`; `nvm use` picks it up) and the npm that ships with it. npm is the only package manager (ADR-0087)
 - **Docker** (Desktop or Engine) — the local database runs in a container
 
 ### Setup
@@ -53,7 +53,7 @@ GigLoop treats every booking as a small project. It tracks the gig from first en
 ```bash
 git clone <repo-url> gigloop
 cd gigloop
-bun install
+npm install
 
 # Configure the API environment (see "Environment variables" below)
 cp apps/api/.env.example apps/api/.env
@@ -61,15 +61,15 @@ cp apps/api/.env.example apps/api/.env
 #   DIRECT_URL come from docker-compose.yml, not a console — see below.
 
 # Start the local Postgres container, apply migrations, load seed data
-bun run db:up
-bun run db:migrate
-bun run seed
+npm run db:up
+npm run db:migrate
+npm run seed
 
 # Start both apps (API + web) together
-bun run dev
+npm run dev
 ```
 
-`bun run dev` runs the API and the web app concurrently. The web app is served at **http://localhost:5173** by default.
+`npm run dev` runs the API and the web app concurrently. The web app is served at **http://localhost:5173** by default.
 
 ### The local database
 
@@ -79,20 +79,20 @@ The container is defined in [`docker-compose.yml`](./docker-compose.yml), which 
 
 | Command | Does |
 |---------|------|
-| `bun run db:up` | Start the container and wait until it accepts connections |
-| `bun run db:migrate` | Apply any migrations the container hasn't got yet |
-| `bun run db:reset` | **Wipe it and start over** — drop, re-apply every migration, reseed. Refuses unless `DATABASE_URL` is loopback |
-| `bun run seed` | Reseed without touching the schema |
-| `bun run db:down` | Stop the container (the data volume survives) |
-| `bun run db:destroy` | Stop it **and delete the volume** — everything goes |
+| `npm run db:up` | Start the container and wait until it accepts connections |
+| `npm run db:migrate` | Apply any migrations the container hasn't got yet |
+| `npm run db:reset` | **Wipe it and start over** — drop, re-apply every migration, reseed. Refuses unless `DATABASE_URL` is loopback |
+| `npm run seed` | Reseed without touching the schema |
+| `npm run db:down` | Stop the container (the data volume survives) |
+| `npm run db:destroy` | Stop it **and delete the volume** — everything goes |
 
 Both `DATABASE_URL` and `DIRECT_URL` are the same plain string — there is no pooler in front of the container — built from `docker-compose.yml`: its `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB`, on the port it publishes. No working connection string is committed anywhere in this repo, including this one (CLAUDE.md → Hard Rules).
 
-> **Upgrading an existing checkout?** If your `apps/api/.env` predates this change it still holds a Neon connection string — replace its `DATABASE_URL` and `DIRECT_URL` with the container's, as above. Until you do, the API talks to Neon rather than the container, and `bun run db:reset` refuses to run at all rather than drop a database that isn't yours to drop.
+> **Upgrading an existing checkout?** If your `apps/api/.env` predates this change it still holds a Neon connection string — replace its `DATABASE_URL` and `DIRECT_URL` with the container's, as above. Until you do, the API talks to Neon rather than the container, and `npm run db:reset` refuses to run at all rather than drop a database that isn't yours to drop.
 
-To author a *new* migration after editing `schema.prisma`, use Prisma directly: `cd apps/api && bunx prisma migrate dev --name <description>`.
+To author a *new* migration after editing `schema.prisma`, use Prisma directly: `cd apps/api && npx prisma migrate dev --name <description>`.
 
-> One quirk worth knowing: if the container isn't running, the API's boot-time retry loop logs *"likely a Neon cold start"* five times before giving up. That message predates the move to Docker — the real cause is almost always `bun run db:up`.
+> One quirk worth knowing: if the container isn't running, the API's boot-time retry loop logs *"likely a Neon cold start"* five times before giving up. That message predates the move to Docker — the real cause is almost always `npm run db:up`.
 
 ---
 
@@ -121,7 +121,7 @@ The API is configured entirely through `apps/api/.env`. **`apps/api/.env.example
 | `GOOGLE_MAPS_API_KEY` | Google Cloud console → Distance Matrix API key (for travel-time calc) |
 | `FEATURE_EXAMPLE` | Feature-flag example — default-off; unset/`false`/`0` = off |
 | `E2E_TEST_MODE` | Set only by the Playwright harness (fakes outbound adapters) — leave off everywhere else |
-| `SEED_USER_ID` | Clerk-dev user id used by `bun run seed` |
+| `SEED_USER_ID` | Clerk-dev user id used by `npm run seed` |
 
 ---
 
@@ -131,15 +131,15 @@ Run from the repo root:
 
 | Command | Does |
 |---------|------|
-| `bun run dev` | Start API + web in dev mode (concurrently) |
-| `bun run build` | Build all workspaces |
-| `bun run lint` | Lint all workspaces |
-| `bun run test` | Run all unit tests |
-| `bun run test:e2e` | Run the Playwright end-to-end suite |
-| `bun run db:up` / `db:down` | Start / stop the local Postgres container |
-| `bun run db:reset` | Wipe the local database and reseed it from scratch |
-| `bun run seed` | Reseed the local database |
-| `bun --filter @gigloop/api run test -- --testPathPattern=<file>` | Run a single API test file |
+| `npm run dev` | Start API + web in dev mode (concurrently) |
+| `npm run build` | Build all workspaces |
+| `npm run lint` | Lint all workspaces |
+| `npm run test` | Run all unit tests |
+| `npm run test:e2e` | Run the Playwright end-to-end suite |
+| `npm run db:up` / `db:down` | Start / stop the local Postgres container |
+| `npm run db:reset` | Wipe the local database and reseed it from scratch |
+| `npm run seed` | Reseed the local database |
+| `npm test -w @gigloop/api -- --testPathPattern=<file>` | Run a single API test file |
 
 Deterministic checks are automated via git hooks (lint on commit; test + build on push) and re-run in CI — you don't need to run them by hand. Hooks require a one-time opt-in: `git config core.hooksPath .githooks`.
 

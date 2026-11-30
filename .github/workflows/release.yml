@@ -71,15 +71,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+
         with:
-          bun-version: '1.1.3'
+
+          node-version-file: .nvmrc
       - uses: actions/cache@v4
         id: cache
         with:
-          path: node_modules
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lockb') }}
-      - run: bun install --frozen-lockfile
+          path: |
+            node_modules
+            apps/*/node_modules
+            e2e/node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+      - run: npm ci
         if: steps.cache.outputs.cache-hit != 'true'
 
       - name: Prune old pre-release Neon branches
@@ -140,7 +145,7 @@ jobs:
           # rollback target (ADR-0044 §6), not an ephemeral scratch branch.
 
       - name: Generate Prisma client
-        run: cd apps/api && bunx prisma generate
+        run: cd apps/api && npx prisma generate
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           DIRECT_URL: ${{ secrets.PROD_DATABASE_URL }}
@@ -148,14 +153,14 @@ jobs:
       - name: Migrate prod database
         # Consumes DIRECT_URL (schema datasource `directUrl`). PROD_DATABASE_URL
         # must be the direct/non-pooled string — see header note on the secret.
-        run: cd apps/api && bunx prisma migrate deploy
+        run: cd apps/api && npx prisma migrate deploy
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           DIRECT_URL: ${{ secrets.PROD_DATABASE_URL }}
 
       - name: Deploy API to Railway (prod)
         run: |
-          bunx @railway/cli@latest up \
+          npx --yes @railway/cli@latest up \
             --service "${{ vars.RAILWAY_PROD_SERVICE }}" \
             --project "${{ vars.RAILWAY_PROD_PROJECT_ID }}" \
             --environment "${{ vars.RAILWAY_PROD_ENVIRONMENT }}" \
@@ -174,7 +179,7 @@ jobs:
       # the preprod git-integration build that never had this problem), so the
       # keys bake correctly with no change to the Vercel dashboard.
       - name: Deploy web to Vercel (prod) — remote build so Sensitive vars bake in
-        run: bunx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+        run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

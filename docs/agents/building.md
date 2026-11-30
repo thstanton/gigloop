@@ -27,13 +27,13 @@ Two migrations made in parallel can both pass CI and still be wrong once sequenc
 A fresh worktree needs its **own local install artefacts**. It does not inherit the main checkout's:
 
 ```bash
-bun install        # ~5s; bun hardlinks from cache, so the disk cost is small
+npm install        # installs into the worktree; npm's cache keeps repeat installs fast
 npx prisma generate -w apps/api
 ```
 
 This is a trap rather than an inconvenience, because **the unit test project passes without either step.** You discover the gap only when the Storybook suite runs, or when a Prisma type resolves stale.
 
-The Storybook case is the non-obvious one. The failure looks like a missing `@storybook/addon-vitest` file at a `/@fs/Users/.../gigman/node_modules/...` path, *even when that exact file exists* in the main checkout. Vite's browser mode only serves `/@fs/` paths inside its allowed workspace root. A worktree lives at `.claude/worktrees/<name>`, so the main repo's `node_modules` sits **above** that root and is refused on principle, not for absence. Node's plain upward resolution would have found it; Vite's fs boundary won't. A worktree-local `bun install` puts the file inside the boundary and the suite goes green.
+The Storybook case is the non-obvious one. The failure looks like a missing `@storybook/addon-vitest` file at a `/@fs/Users/.../gigman/node_modules/...` path, *even when that exact file exists* in the main checkout. Vite's browser mode only serves `/@fs/` paths inside its allowed workspace root. A worktree lives at `.claude/worktrees/<name>`, so the main repo's `node_modules` sits **above** that root and is refused on principle, not for absence. Node's plain upward resolution would have found it; Vite's fs boundary won't. A worktree-local `npm install` puts the file inside the boundary and the suite goes green.
 
 ## Merge window
 
