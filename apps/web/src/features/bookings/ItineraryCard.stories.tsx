@@ -333,3 +333,34 @@ export const WithTimeNotes: Story = {
     await expect(canvas.getByText('Hard finish — venue curfew')).toBeVisible();
   },
 };
+
+/** The production header renders the API's band-only no-player verdict. */
+export const HeaderNoPlayersYetFromApi: Story = {
+  args: {
+    logistics: fullLogistics,
+    sets: setsWithStartTimes,
+    packages,
+    bandPortalVisibility: { visible: false, reason: 'no_players_yet' },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Itinerary')).toBeVisible();
+    await expect(canvas.getByText('Not visible — no players yet')).toBeVisible();
+    await expect(canvas.getByText('Ceremony (45 min)')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Edit' })).toBeVisible();
+  },
+};
+
+/** Production ItineraryCard consumes the API's passive BAND verdict. */
+export const HeaderBandVisibilityFromApi: Story = {
+  args: {
+    logistics: fullLogistics,
+    sets: setsWithStartTimes,
+    packages,
+    bandPortalVisibility: { visible: true },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Itinerary')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
+    await expect(canvas.getByText('Ceremony (45 min)')).toBeVisible();
+  },
+};

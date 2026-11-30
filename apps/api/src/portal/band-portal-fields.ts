@@ -17,6 +17,7 @@
 
 import { deriveCallTimes, deriveLineupCallTimes, type ChairCallTime } from '../bookings/call-times';
 import { canRespondToBandInvite, type BandMemberStatus } from '../bookings/band-member-status';
+import { resolveProjectionVisibility, type PortalAudience, type PortalVisibilityVerdict } from './portal-visibility';
 
 export type BandFieldScope = 'roster' | 'self';
 
@@ -118,32 +119,50 @@ export interface BandPortalView {
 export interface BandPortalFieldRow {
   key: string;
   scope: BandFieldScope;
+  surface: 'identity' | 'venue' | 'itinerary' | 'details' | 'self';
   reason: string;
 }
 
 // The field-by-field declaration itself (ADR-0073 §1): every row names its scope and why that
 // information crosses. Keep this table as the single source for the projection inventory.
 export const BAND_PORTAL_FIELDS = [
-  { key: 'bookingTitle', scope: 'roster', reason: 'Identifies the engagement without exposing the customer.' },
-  { key: 'bookingDate', scope: 'roster', reason: 'Tells players when the engagement takes place.' },
-  { key: 'venueName', scope: 'roster', reason: 'Identifies where the players are performing.' },
-  { key: 'venueAddress', scope: 'roster', reason: 'Provides the venue address for arrival.' },
-  { key: 'venueLatitude', scope: 'roster', reason: 'Positions the venue map north to south.' },
-  { key: 'venueLongitude', scope: 'roster', reason: 'Positions the venue map east to west.' },
-  { key: 'venueParkingInfo', scope: 'roster', reason: 'Gives players the organiser-provided parking instructions.' },
-  { key: 'venueAccessInfo', scope: 'roster', reason: 'Gives players the organiser-provided access instructions.' },
-  { key: 'sets', scope: 'roster', reason: 'Shows the performance running order.' },
-  { key: 'segments', scope: 'roster', reason: 'Names the package groupings used by the running order.' },
-  { key: 'lineups', scope: 'roster', reason: 'Shows which parts play each package grouping.' },
-  { key: 'chairs', scope: 'roster', reason: 'Shows the parts and confirmed player names for the gig.' },
-  { key: 'logistics', scope: 'roster', reason: 'Shares booking logistics explicitly marked for the band.' },
-  { key: 'responseMessage', scope: 'self', reason: 'Tells the token holder their response in plain language.' },
-  { key: 'canRespond', scope: 'self', reason: 'Indicates whether the token holder can answer the invitation.' },
-  { key: 'sessionFee', scope: 'self', reason: 'Shows only the token holder their own agreed fee.' },
-  { key: 'ownChairIds', scope: 'self', reason: 'Marks the token holder’s own parts in the roster.' },
-  { key: 'parts', scope: 'self', reason: 'Summarises the token holder’s own assigned parts.' },
-  { key: 'firstPlayingTime', scope: 'self', reason: 'Shows the token holder their earliest playing time.' },
+  { key: 'bookingTitle', scope: 'roster', surface: 'identity', reason: 'Identifies the engagement without exposing the customer.' },
+  { key: 'bookingDate', scope: 'roster', surface: 'identity', reason: 'Tells players when the engagement takes place.' },
+  { key: 'venueName', scope: 'roster', surface: 'venue', reason: 'Identifies where the players are performing.' },
+  { key: 'venueAddress', scope: 'roster', surface: 'venue', reason: 'Provides the venue address for arrival.' },
+  { key: 'venueLatitude', scope: 'roster', surface: 'venue', reason: 'Positions the venue map north to south.' },
+  { key: 'venueLongitude', scope: 'roster', surface: 'venue', reason: 'Positions the venue map east to west.' },
+  { key: 'venueParkingInfo', scope: 'roster', surface: 'venue', reason: 'Gives players the organiser-provided parking instructions.' },
+  { key: 'venueAccessInfo', scope: 'roster', surface: 'venue', reason: 'Gives players the organiser-provided access instructions.' },
+  { key: 'sets', scope: 'roster', surface: 'itinerary', reason: 'Shows the performance running order.' },
+  { key: 'segments', scope: 'roster', surface: 'itinerary', reason: 'Names the package groupings used by the running order.' },
+  { key: 'lineups', scope: 'roster', surface: 'itinerary', reason: 'Shows which parts play each package grouping.' },
+  { key: 'chairs', scope: 'roster', surface: 'itinerary', reason: 'Shows the parts and confirmed player names for the gig.' },
+  { key: 'logistics', scope: 'roster', surface: 'details', reason: 'Shares booking logistics explicitly marked for the band.' },
+  { key: 'responseMessage', scope: 'self', surface: 'self', reason: 'Tells the token holder their response in plain language.' },
+  { key: 'canRespond', scope: 'self', surface: 'self', reason: 'Indicates whether the token holder can answer the invitation.' },
+  { key: 'sessionFee', scope: 'self', surface: 'self', reason: 'Shows only the token holder their own agreed fee.' },
+  { key: 'ownChairIds', scope: 'self', surface: 'self', reason: 'Marks the token holder’s own parts in the roster.' },
+  { key: 'parts', scope: 'self', surface: 'self', reason: 'Summarises the token holder’s own assigned parts.' },
+  { key: 'firstPlayingTime', scope: 'self', surface: 'self', reason: 'Shows the token holder their earliest playing time.' },
 ] as const satisfies readonly BandPortalFieldRow[];
+
+export type BandPortalRosterSurface = Extract<
+  (typeof BAND_PORTAL_FIELDS)[number],
+  { scope: 'roster' }
+>['surface'];
+
+/** Visibility for a complete declared roster surface, shared by its renderer and admin indicator. */
+export function resolveBandPortalSurfaceVisibility(
+  audience: PortalAudience,
+  surface: BandPortalRosterSurface,
+  hasBandPlayers: boolean,
+): PortalVisibilityVerdict {
+  const projected = BAND_PORTAL_FIELDS.some(
+    (field) => field.scope === 'roster' && field.surface === surface,
+  );
+  return resolveProjectionVisibility(audience, projected, hasBandPlayers);
+}
 
 // Compile-time coverage in both directions and per scope: no view field can appear without a
 // reasoned row, and no row can declare a field absent from its view.
@@ -176,6 +195,8 @@ const BAND_SHARED_LOGISTICS_FIELDS = [
 ] as const;
 
 export interface BandPortalMapperInput {
+  /** Whether at least one non-organiser player can receive the BAND projection. */
+  hasBandPlayers: boolean;
   booking: {
     title: string | null;
     date: Date;
@@ -278,13 +299,6 @@ function readLogisticsMap(raw: unknown): RawLogisticsMap | null {
   return raw as RawLogisticsMap;
 }
 
-function buildBuiltInBandLogistics(map: RawLogisticsMap): BandPortalLogisticsEntry[] {
-  return BAND_SHARED_LOGISTICS_FIELDS.flatMap(({ key, label }) => {
-    const value = map[key]?.value;
-    return isNonEmptyString(value) ? [{ key, label, value }] : [];
-  });
-}
-
 function isSharedCustomLogisticsEntry(
   key: string,
   entry: RawLogisticsEntry | undefined,
@@ -295,18 +309,47 @@ function isSharedCustomLogisticsEntry(
     isNonEmptyString(entry.value);
 }
 
-function buildSharedCustomBandLogistics(map: RawLogisticsMap): BandPortalLogisticsEntry[] {
-  return Object.entries(map).flatMap(([key, entry]) =>
-    isSharedCustomLogisticsEntry(key, entry)
-      ? [{ key, label: entry.label, value: entry.value }]
-      : [],
+/**
+ * The band logistics projection and the booking-detail indicators share this resolver, so an
+ * indicator cannot claim a field crosses when `buildBandLogistics` omits it from the portal.
+ */
+export function resolveBandLogisticsVisibility(
+  audience: 'BAND',
+  key: string,
+  rawEntry: unknown,
+  hasBandPlayers: boolean,
+): PortalVisibilityVerdict {
+  const entry =
+    rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry)
+      ? rawEntry as RawLogisticsEntry
+      : undefined;
+  const isBuiltInBandField =
+    BAND_SHARED_LOGISTICS_FIELDS.some((field) => field.key === key) &&
+    isNonEmptyString(entry?.value);
+  const isSharedCustomField = isSharedCustomLogisticsEntry(key, entry);
+  return resolveProjectionVisibility(
+    audience,
+    resolveBandPortalSurfaceVisibility('BAND', 'details', hasBandPlayers).visible &&
+      (isBuiltInBandField || isSharedCustomField),
+    hasBandPlayers,
   );
 }
 
-function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
+function buildBandLogistics(raw: unknown, hasBandPlayers: boolean): BandPortalLogisticsEntry[] {
   const map = readLogisticsMap(raw);
   if (!map) return [];
-  return [...buildBuiltInBandLogistics(map), ...buildSharedCustomBandLogistics(map)];
+  const builtInEntries = BAND_SHARED_LOGISTICS_FIELDS.flatMap(({ key, label }) => {
+    const entry = map[key];
+    if (!resolveBandLogisticsVisibility('BAND', key, entry, hasBandPlayers).visible) return [];
+    return isNonEmptyString(entry?.value) ? [{ key, label, value: entry.value }] : [];
+  });
+  const customEntries = Object.entries(map).flatMap(([key, entry]) => {
+    if (!resolveBandLogisticsVisibility('BAND', key, entry, hasBandPlayers).visible) return [];
+    return isSharedCustomLogisticsEntry(key, entry)
+      ? [{ key, label: entry.label, value: entry.value }]
+      : [];
+  });
+  return [...builtInEntries, ...customEntries];
 }
 
 function buildOwnChairIds(chairs: BandPortalMapperInput['chairs'], selfMemberId: string): string[] {
@@ -364,29 +407,33 @@ function buildFirstPlayingTime(input: BandPortalMapperInput): string | null {
 // fabricating a `self` member to satisfy `mapBandPortalView`'s full input. `mapBandPortalView`
 // below is now a thin wrapper adding `self` for the portal's own response shape.
 export function buildRosterView(input: Omit<BandPortalMapperInput, 'self'>): BandPortalRosterView {
+  const itineraryVisible = resolveBandPortalSurfaceVisibility('BAND', 'itinerary', input.hasBandPlayers).visible;
+  const venueVisible = resolveBandPortalSurfaceVisibility('BAND', 'venue', input.hasBandPlayers).visible;
   const callTimesByPackage = deriveCallTimes(input.sets);
   const callTimesByLineup = deriveLineupCallTimes(input.lineups, callTimesByPackage, input.packages);
 
   return {
     bookingTitle: input.booking.title,
     bookingDate: input.booking.date.toISOString(),
-    venueName: input.venue?.name ?? null,
-    venueAddress: buildVenueAddress(input.venue),
-    venueLatitude: input.venue?.latitude ?? null,
-    venueLongitude: input.venue?.longitude ?? null,
-    venueParkingInfo: input.venue?.parkingInfo ?? null,
-    venueAccessInfo: input.venue?.accessInfo ?? null,
-    sets: input.sets.map((s) => ({
+    venueName: venueVisible ? input.venue?.name ?? null : null,
+    venueAddress: venueVisible ? buildVenueAddress(input.venue) : null,
+    venueLatitude: venueVisible ? input.venue?.latitude ?? null : null,
+    venueLongitude: venueVisible ? input.venue?.longitude ?? null : null,
+    venueParkingInfo: venueVisible ? input.venue?.parkingInfo ?? null : null,
+    venueAccessInfo: venueVisible ? input.venue?.accessInfo ?? null : null,
+    sets: itineraryVisible ? input.sets.map((s) => ({
       order: s.order,
       label: s.label,
       startTime: s.startTime,
       duration: s.duration,
       packageId: s.packageId,
-    })),
-    segments: input.packages.map((p) => ({ id: p.id, label: p.label, icon: p.icon, order: p.order })),
-    lineups: buildRosterLineups(input.lineups, input.packages, input.chairs),
-    chairs: buildRosterChairs(input.chairs, callTimesByLineup),
-    logistics: buildBandLogistics(input.booking.logistics),
+    })) : [],
+    segments: itineraryVisible
+      ? input.packages.map((p) => ({ id: p.id, label: p.label, icon: p.icon, order: p.order }))
+      : [],
+    lineups: itineraryVisible ? buildRosterLineups(input.lineups, input.packages, input.chairs) : [],
+    chairs: itineraryVisible ? buildRosterChairs(input.chairs, callTimesByLineup) : [],
+    logistics: buildBandLogistics(input.booking.logistics, input.hasBandPlayers),
   };
 }
 

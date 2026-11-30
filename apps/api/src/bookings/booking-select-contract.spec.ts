@@ -84,6 +84,7 @@ describe('Booking detail select matches its response DTOs (#873)', () => {
       'hasMusicFormResponse',
       'activeContract',
       'portalVisibility',
+      'bandPortalVisibility',
       'band',
     ]);
 

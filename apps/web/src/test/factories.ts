@@ -74,6 +74,11 @@ export function bookingDetail(over: Partial<BookingDetail> = {}): BookingDetail 
     logistics: null,
     notes: null,
     portalVisibility: { contract: null, musicForm: null },
+    bandPortalVisibility: {
+      itinerary: { visible: false, reason: 'no_players_yet' },
+      venue: null,
+      logistics: {},
+    },
     band: { lineups: [], chairs: [], members: [] },
     ...over,
   };

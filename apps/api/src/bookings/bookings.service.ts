@@ -45,7 +45,16 @@ import {
   ReminderPreview,
 } from '../checklist/checklist-reminders';
 import { ReminderConcern } from '../checklist/checklist-concerns';
-import { resolveContractVisibility, resolveMusicFormVisibility, type ContractStatus } from '../portal/portal-visibility';
+import {
+  resolveContractVisibility,
+  resolveMusicFormVisibility,
+  type ContractStatus,
+  type PortalVisibilityVerdict,
+} from '../portal/portal-visibility';
+import {
+  resolveBandLogisticsVisibility,
+  resolveBandPortalSurfaceVisibility,
+} from '../portal/band-portal-fields';
 import { LineupsService } from '../lineups/lineups.service';
 import { deriveCallTimes, deriveLineupCallTimes, type ChairCallTime } from './call-times';
 
@@ -65,6 +74,12 @@ export type NormalisedContract = {
 export type BookingPortalVisibility = {
   contract: ReturnType<typeof resolveContractVisibility>;
   musicForm: ReturnType<typeof resolveMusicFormVisibility>;
+};
+
+export type BookingBandPortalVisibility = {
+  itinerary: PortalVisibilityVerdict;
+  venue: PortalVisibilityVerdict | null;
+  logistics: Record<string, PortalVisibilityVerdict>;
 };
 
 // A chair with its derived `callTimes` folded in (ADR-0072 §2 / #884, re-pointed by ADR-0081 §3) —
@@ -94,6 +109,7 @@ export type MappedBooking = Omit<
   hasMusicFormResponse: boolean;
   activeContract: NormalisedContract | null;
   portalVisibility: BookingPortalVisibility;
+  bandPortalVisibility: BookingBandPortalVisibility;
   band: BookingBand;
 };
 
@@ -244,6 +260,37 @@ export class BookingsService {
         bookingStatus === 'CANCELLED',
       ),
       musicForm: resolveMusicFormVisibility(hasMusicFormConfig, 'CLIENT', musicFormPublished),
+    };
+  }
+
+  private buildBandPortalVisibility(
+    logistics: unknown,
+    hasVenue: boolean,
+    hasBandPlayers: boolean,
+  ): BookingBandPortalVisibility {
+    const logisticsEntries =
+      logistics && typeof logistics === 'object' && !Array.isArray(logistics)
+        ? Object.entries(logistics)
+        : [];
+    const logisticsVisibility = Object.fromEntries(
+      logisticsEntries
+        .filter(([, entry]) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+          const value = (entry as { value?: unknown }).value;
+          return typeof value === 'string' && value.length > 0;
+        })
+        .map(([key, entry]) => [
+          key,
+          resolveBandLogisticsVisibility('BAND', key, entry, hasBandPlayers),
+        ]),
+    );
+
+    return {
+      itinerary: resolveBandPortalSurfaceVisibility('BAND', 'itinerary', hasBandPlayers),
+      venue: hasVenue
+        ? resolveBandPortalSurfaceVisibility('BAND', 'venue', hasBandPlayers)
+        : null,
+      logistics: logisticsVisibility,
     };
   }
 
@@ -862,6 +909,11 @@ export class BookingsService {
         !!musicFormConfig,
         booking.status,
         musicFormConfig?.publishedAt != null,
+      ),
+      bandPortalVisibility: this.buildBandPortalVisibility(
+        booking.logistics,
+        !!booking.venue,
+        (bandMembers ?? []).some((member) => !member.isSelf),
       ),
       // ADR-0073 §6: the organiser read path. Removed members are already excluded by the query.
       band: {

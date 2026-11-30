@@ -49,6 +49,7 @@ function makeService(overrides?: {
             sets: [{ packageId: 'pkg-1', startTime: '18:00', duration: 60, order: 0 }],
             packages: [{ id: 'pkg-1', label: 'Drinks', icon: 'wine', order: 0 }],
             lineups: [{ id: 'l1', label: 'Duo', packages: [{ packageId: 'pkg-1' }] }],
+            bandMembers: [{ isSelf: false }],
             bandChairs: [
               {
                 id: 'chair-1',

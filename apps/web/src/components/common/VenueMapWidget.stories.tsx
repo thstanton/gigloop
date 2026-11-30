@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import { VenueMapWidget } from './VenueMapWidget';
+import { PortalVisibility } from './PortalVisibility';
 
 const venue = {
   name: 'The O2 Arena',
@@ -40,13 +41,24 @@ export const BookingPage: Story = {
   args: {
     showHeader: true,
     cardTitle: 'Venue',
-    cardAction: React.createElement('button', { type: 'button', className: 'text-xs text-primary hover:text-primary/80 transition-colors' }, 'Edit'),
+    cardAction: React.createElement(
+      'div',
+      { className: 'flex items-center gap-2' },
+      React.createElement(PortalVisibility, {
+        visible: true,
+        audience: 'BAND',
+        label: 'Visible on Band Portal',
+        size: 'compact',
+      }),
+      React.createElement('button', { type: 'button', className: 'text-xs text-primary hover:text-primary/80 transition-colors' }, 'Edit'),
+    ),
     travelTime: { minutes: 45, distanceMetres: 32000 },
     isLoadingTravelTime: false,
     contactHref: '/admin/contacts/v1',
   },
   play: async ({ canvas, args }) => {
     await expect(canvas.getByText('Venue')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
     await expect(canvas.getByText('The O2 Arena')).toBeVisible();
     await expect(canvas.getByText('Peninsula Square, London, SE10 0DX')).toBeVisible();
     await expect(canvas.getByText('Parking')).toBeVisible();

@@ -122,6 +122,7 @@ export class BandPortalRepository {
           select: bandPortalChairSelect,
           orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
         },
+        bandMembers: { where: { removedAt: null }, select: { isSelf: true } },
       },
     });
   }

@@ -58,6 +58,7 @@ export class BandPortalService {
     if (booking.status === 'CANCELLED') return { cancelled: true, branding };
 
     const view = mapBandPortalView({
+      hasBandPlayers: booking.bandMembers.some((bandMember) => !bandMember.isSelf),
       booking: { title: booking.title, date: booking.date, logistics: booking.logistics },
       venue: booking.venue,
       sets: booking.sets,

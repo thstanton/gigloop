@@ -2,12 +2,14 @@ import { ChevronRight, Car, KeyRound, Pencil, Speaker, type LucideIcon } from 'l
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/common/Card';
 import { GhostButton } from '@/components/common/GhostButton';
-import type { Contact } from '@/types/api';
+import { PortalVisibility } from '@/components/common/PortalVisibility';
+import type { Contact, PortalVisibilityVerdict } from '@/types/api';
 
 export interface VenueCardProps {
   venue: Contact;
   linkState?: Record<string, string>;
   onEdit: () => void;
+  bandPortalVisibility?: PortalVisibilityVerdict;
 }
 
 function VenueInfoItem({ icon: Icon, label, text }: { icon: LucideIcon; label: string; text: string }) {
@@ -22,16 +24,26 @@ function VenueInfoItem({ icon: Icon, label, text }: { icon: LucideIcon; label: s
   );
 }
 
-export default function VenueCard({ venue, linkState, onEdit }: VenueCardProps) {
+export default function VenueCard({ venue, linkState, onEdit, bandPortalVisibility }: VenueCardProps) {
   const hasExtras = !!(venue.parkingInfo || venue.accessInfo || venue.equipmentAvailable);
 
   return (
     <Card
       title="Venue"
       action={
-        <GhostButton variant="primary" size="xs" icon={<Pencil size={13} />} onClick={onEdit}>
-          Edit
-        </GhostButton>
+        <div className="flex items-center gap-2">
+          {bandPortalVisibility && (
+            <PortalVisibility
+              {...bandPortalVisibility}
+              audience="BAND"
+              label="Visible on Band Portal"
+              size="compact"
+            />
+          )}
+          <GhostButton variant="primary" size="xs" icon={<Pencil size={13} />} onClick={onEdit}>
+            Edit
+          </GhostButton>
+        </div>
       }
     >
       <Link to={`/admin/contacts/${venue.id}`} state={linkState} className="inline-flex items-center gap-1 group">

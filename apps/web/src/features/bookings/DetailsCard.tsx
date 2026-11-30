@@ -3,6 +3,7 @@ import { Info, Pencil, Plus } from 'lucide-react';
 import { Card } from '@/components/common/Card';
 import { GhostButton } from '@/components/common/GhostButton';
 import { EmptyState } from '@/components/common/EmptyState';
+import { PortalVisibility } from '@/components/common/PortalVisibility';
 import {
   LOGISTICS_BAND_ONLY_KEYS,
   LOGISTICS_DETAIL_KEYS,
@@ -11,7 +12,7 @@ import {
   LOGISTICS_SYSTEM_KEYS,
 } from '@/lib/constants';
 import FormatIcon from './FormatIcon';
-import type { BookingLogisticsEntry } from '@/types/api';
+import type { BookingLogisticsEntry, PortalVisibilityVerdict } from '@/types/api';
 
 const ALL_SYSTEM_KEYS = new Set<string>(LOGISTICS_SYSTEM_KEYS);
 
@@ -20,9 +21,16 @@ interface DetailsCardProps {
   hideWhenEmpty?: boolean;
   /** Hides the two Band members v1 fields (#888) — travelPlan and outfits — entirely when false. */
   bandMembersEnabled?: boolean;
+  /** API verdicts keyed by the logistics field; the web does not infer BAND visibility. */
+  bandPortalVisibility?: Record<string, PortalVisibilityVerdict>;
 }
 
-export default function DetailsCard({ logistics, hideWhenEmpty = false, bandMembersEnabled = false }: DetailsCardProps) {
+export default function DetailsCard({
+  logistics,
+  hideWhenEmpty = false,
+  bandMembersEnabled = false,
+  bandPortalVisibility,
+}: DetailsCardProps) {
   const [, setSearchParams] = useSearchParams();
   const systemEntries = LOGISTICS_DETAIL_KEYS
     .filter(key => logistics?.[key]?.value && (bandMembersEnabled || !LOGISTICS_BAND_ONLY_KEYS.includes(key)))
@@ -84,6 +92,16 @@ export default function DetailsCard({ logistics, hideWhenEmpty = false, bandMemb
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-muted">{label}</p>
                 <p className="text-sm text-foreground">{entry.value}</p>
+                {bandPortalVisibility?.[key] && (
+                  <div className="mt-1">
+                    <PortalVisibility
+                      {...bandPortalVisibility[key]}
+                      audience="BAND"
+                      label="Visible on Band Portal"
+                      size="compact"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           );
