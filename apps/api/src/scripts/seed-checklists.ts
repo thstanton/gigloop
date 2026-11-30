@@ -1,7 +1,7 @@
 /**
  * One-time migration: seed BookingChecklistItem records for existing bookings.
  *
- * Run: bun run seed:checklists
+ * Run: npm run seed:checklists
  *
  * Idempotent — skips bookings that already have checklist items.
  * After seeding, evaluates auto-complete rules so items start in the correct state.

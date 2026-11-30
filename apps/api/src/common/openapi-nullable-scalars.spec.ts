@@ -1,6 +1,6 @@
 // Guard for #871: fails when a nullable scalar is documented in the
 // *generated* OpenAPI document as `type: object` instead of its real type.
-// Runs as an ordinary unit spec (`bun run test`) — no new CI step.
+// Runs as an ordinary unit spec (`npm run test`) — no new CI step.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, Module, Type } from '@nestjs/common';

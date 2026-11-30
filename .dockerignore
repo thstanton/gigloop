@@ -1,0 +1,17 @@
+# Build context is the repo root (ADR-0087). Only what apps/api/Dockerfile
+# copies matters; everything else is excluded to keep the context small.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+docs
+apps/web/src
+apps/web/public
+apps/web/.storybook
+e2e/specs
+e2e/scripts
+*.md

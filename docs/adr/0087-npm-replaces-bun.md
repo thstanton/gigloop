@@ -1,4 +1,4 @@
-# ADR-0087 — npm replaces Bun; one Node version everywhere
+# ADR-0087 — npm replaces Bun; one Node version (24) everywhere
 
 ## Status
 Proposed (2026-11-30). Reverses the Package Discipline rule in `CLAUDE.md` ("use `bun add`, never `npm install`"). No earlier ADR chose Bun, so this supersedes no ADR. ADR-0026's references to `bun run` are historical; ADR-0030 has since replaced that workflow.
@@ -28,17 +28,19 @@ The Node version is also inconsistent: `.nvmrc` says 24, the production image ru
 
 ### 2. The API image installs from the lockfile
 - The Docker build context moves to the **repo root**, so the root lockfile is visible. `apps/api/Dockerfile` becomes a multi-stage build:
-  1. `npm ci` (the whole workspace)
-  2. `prisma generate` and build the API
-  3. `npm prune --omit=dev`
-  4. Copy only the built output and production dependencies into the runtime image
-- Dev tooling (jest, ts-jest, webpack, eslint) no longer ships in the production image.
+  1. **build:** `npm ci --workspace apps/api`, then `prisma generate` and `nest build`
+  2. **prod-deps:** `npm ci --workspace apps/api --omit=dev`, from the same lockfile
+  3. **runtime:** the production dependencies, the generated Prisma client (`node_modules/.prisma`, which belongs to no package and so is copied from the build stage), and `dist/`. It runs as the unprivileged `node` user.
+- Dev tooling (jest, ts-jest, webpack, eslint, the Nest CLI) no longer ships in the production image. Measured on 2026-11-30: the image went from 2.31 GB to 883 MB.
+- `@prisma/client` declares `prisma` and `typescript` as peer dependencies, so npm installs them in the production stage too. This is accepted: removing them would mean fighting npm's peer resolution for about 70 MB.
 - `.dockerignore` moves to the repo root and excludes `apps/web` source and `e2e`.
 
 ### 3. `.nvmrc` is the single Node version
 - CI sets up Node with `actions/setup-node` and `node-version-file: .nvmrc`.
 - The Dockerfile's base image uses the same major version, and a CI step fails if the two disagree.
-- **`.nvmrc` is set to 22**, matching what production runs today, so this migration does not change the runtime. Moving to Node 24 (or 26) is separate work. It changes production behaviour and deserves its own rehearsal.
+- **`.nvmrc` stays at 24, and production moves from 22 to 24 in this change.** Node 22 reaches end of life in April 2027. Node 24 is an LTS line supported until April 2028. Local development already follows `.nvmrc`, so 24 is the version the code is written and tested against day to day. Node 26 (the current Active LTS) is the next step, left for later.
+- **Evidence:** on 2026-11-30, on Node 24.22.3, the full API suite (81 suites, 1,627 tests) and the web suite (213 files, 1,265 tests) passed, both apps built, and the compiled API module loaded.
+- **Accepted cost:** this PR changes both the package manager and the runtime. If preprod misbehaves after merge, either could be the cause. A merge deploys to preprod only (ADR-0075), and prod waits for "Promote to prod", so preprod catches it before any user is affected. To isolate the cause, rebuild with `node:22` as the base image, a one-line change.
 
 ### 4. Out-of-repo steps (human, at merge)
 - **Railway:** set the service's Root Directory to the repo root, and its config-as-code path to `apps/api/railway.json`. Prod and preprod share one service (see `docs/environments.md`), so make the change once, as the PR merges and before the next preprod deploy runs.
@@ -48,6 +50,7 @@ The Node version is also inconsistent: `.nvmrc` says 24, the production image ru
 - **Good:** the lockfile is reviewable text. CI, local and prod install the same versions. Only one tool needs a version pin. Railway and Vercel use their default npm paths. The production image is smaller and contains no test tooling.
 - **Cost:** a cold `npm ci` is slower than `bun install` (tens of seconds against roughly 10 s). The CI `node_modules` cache, now keyed on `package-lock.json`, absorbs most of that.
 - **One-off risk:** `package-lock.json` is resolved fresh, within the existing ranges, because npm cannot import `bun.lockb`. Transitive versions can move. The full test and build run on the PR is the check.
+- **npm hoists differently from Bun.** In the first npm lockfile, `@radix-ui/react-switch` (declared in the *root* `package.json`) and the root's duplicate Storybook dev dependencies pulled a React peer. npm resolves the root first, so React 19 went to the root, while web's React 18 sat in `apps/web/node_modules`. Every web dependency hoisted to the root then loaded the other React: 187 of 213 web test files failed with "Invalid hook call". The fix: a dependency belongs in the workspace that imports it, so the switch moved to `apps/web` and the root Storybook copies were dropped. A CI lint step now fails if the lockfile holds more than one `react` or `react-dom`.
 - **Cutover risk:** the Railway Root Directory change and the PR merge must happen together. If the PR merges first, the next deploy builds with the old context and the new Dockerfile can't find the root lockfile. If the setting changes first, the old Dockerfile can't find `prisma/` or `src/`. Either way the build fails and Railway keeps serving the previous deployment, so this is a failed deploy, not an outage.
 - **Rules and docs updated in the same change:** `CLAUDE.md` Package Discipline, `README.md`, the hook comments, `docs/environments.md` and the `bun run …` mentions in code comments.
 

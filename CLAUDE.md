@@ -14,7 +14,7 @@ Not guessable from `package.json` — run a single API test file, with every pat
 <root>/node_modules/.bin/jest --config <root>/apps/api/package.json <root>/apps/api/src/<path>.spec.ts
 ```
 
-`bun --filter` / `bun --cwd` forms run inline code the permission checker can't resolve, so they stop for a prompt (see *Stay inside the working directory*).
+`npm --prefix` / `npm -w` forms run from a directory the permission checker can't resolve, so they stop for a prompt (see *Stay inside the working directory*).
 
 ### Playwright environment gate
 
@@ -167,7 +167,8 @@ The rules a session must obey:
 ## Package Discipline
 - Do not install new packages without asking first
 - Do not add packages to solve problems that can be solved with what's already installed
-- Use `bun add <package>` (never `npm install`) for all package installation
+- Use npm for all package installation (ADR-0087): `npm install <package> -w <workspace>`. Never `bun`, `yarn` or `pnpm`, and never commit a lockfile other than the root `package-lock.json`
+- Declare a dependency in the workspace that imports it. The root `package.json` holds repo-wide tooling only: a web package declared at the root once put a second React at the root and broke every hook (ADR-0087). CI fails if the lockfile holds more than one `react`
 
 ## UI Components
 

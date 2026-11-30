@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Guard in front of `bun run db:reset` (#906).
+// Guard in front of `npm run db:reset` (#906).
 //
 // `prisma migrate reset --force` drops every table in whatever DATABASE_URL
 // resolves to, and `--force` deliberately removes Prisma's own confirmation so
@@ -99,7 +99,7 @@ function main() {
       '',
       '  Local development runs Docker (#906):',
       '',
-      '    bun run db:up',
+      '    npm run db:up',
       '',
       '  and apps/api/.env should carry the container URL from apps/api/.env.example.',
       '  To reset a deployed database — you almost certainly do not want to — run',

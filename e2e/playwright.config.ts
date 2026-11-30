@@ -7,7 +7,7 @@ import { STORAGE_STATE } from './support/paths';
 // supplies these as job env instead, so a missing file is fine.
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
-// Deliberately off the dev ports (API 3000 / web 5173) so a running `bun run
+// Deliberately off the dev ports (API 3000 / web 5173) so a running `npm run
 // dev` can't be silently reused by reuseExistingServer and serve the wrong DB.
 const API_PORT = 3100;
 const WEB_PORT = 4173;
