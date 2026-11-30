@@ -35,6 +35,12 @@ beforeAll(() => {
       italics: join(customFontsDir, 'Commissioner-Regular.ttf'),
       bolditalics: join(customFontsDir, 'Commissioner-Medium.ttf'),
     },
+    MajorMonoDisplay: {
+      normal: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      bold: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      italics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      bolditalics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    },
   });
   pdfmake.setLocalAccessPolicy(() => true);
 });
@@ -271,5 +277,8 @@ describe('call sheet document definition shape', () => {
     expect(collectText(footer)).toContain(
       'Generated 14 Nov 2026, 10:00 — details can change: check your portal for the latest.',
     );
+    expect(collectText(footer)).toContain('Powered by ');
+    expect(collectText(footer)).toContain('GigLoop');
+    expect(JSON.stringify(footer)).toContain('"font":"MajorMonoDisplay"');
   });
 });

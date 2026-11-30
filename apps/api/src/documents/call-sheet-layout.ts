@@ -259,6 +259,16 @@ export function buildCallSheetFooter(generatedAt: string): (currentPage: number,
         fontSize: 7,
         color: CALL_SHEET_COLORS.muted,
       },
+      {
+        text: [
+          { text: 'Powered by ', font: 'Commissioner' },
+          { text: 'GigLoop', font: 'MajorMonoDisplay' },
+        ],
+        alignment: 'center',
+        fontSize: 7,
+        color: '#c4bdb4',
+        margin: [0, 3, 0, 0],
+      },
     ],
     margin: [0, 0, 0, 0],
   });

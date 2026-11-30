@@ -64,6 +64,13 @@ pdfmake.addFonts({
     italics: join(customFontsDir, 'Commissioner-Regular.ttf'),
     bolditalics: join(customFontsDir, 'Commissioner-Medium.ttf'),
   },
+  // Official Google Fonts asset; SIL OFL 1.1 license is bundled alongside the font file.
+  MajorMonoDisplay: {
+    normal: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    bold: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    italics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    bolditalics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+  },
 });
 pdfmake.setLocalAccessPolicy(() => true);
 pdfmake.setUrlAccessPolicy(() => true);
@@ -75,6 +82,7 @@ const requiredFonts = [
   join(customFontsDir, 'Commissioner-Medium.ttf'),
   join(customFontsDir, 'PlayfairDisplay-Medium.ttf'),
   join(customFontsDir, 'PlayfairDisplay-SemiBold.ttf'),
+  join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
 ];
 for (const font of requiredFonts) {
   if (!existsSync(font)) {
