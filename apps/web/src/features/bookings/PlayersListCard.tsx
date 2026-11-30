@@ -96,7 +96,8 @@ export function PlayersListCard({
     >
       <div className="space-y-4">
         {BAND_MEMBER_ANSWER_GROUP_ORDER.filter((key) => groups[key].length > 0).map((key) => (
-          <div key={key} className="space-y-1">
+          // A labelled group, so "who sits under Confirmed" is answerable by assistive tech (and e2e).
+          <div key={key} role="group" aria-label={key} className="space-y-1">
             <SubLabel>{key}</SubLabel>
             <div>
               {groups[key].map((member) => (

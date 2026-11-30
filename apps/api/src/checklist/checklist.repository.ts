@@ -7,6 +7,7 @@ import {
   CHECKLIST_DEFAULTS,
   ChecklistDefaultStep,
   computeDueDate,
+  recomputeFloor,
   computeReminderInsertOrder,
 } from './checklist-defaults';
 import { addDays, surfaceActionItems } from './checklist-surfacing';
@@ -527,7 +528,7 @@ export class ChecklistRepository {
         : {}),
       requiredForStatus: item.requiredForStatus ?? null,
       concern: item.concern ?? null,
-      dueDate: computeDueDate(dueDateRule, bookingDate, bookingCreatedAt),
+      dueDate: computeDueDate(dueDateRule, bookingDate, bookingCreatedAt, new Date()),
       ...(dueDateRule !== null
         ? { dueDateRule: dueDateRule as unknown as Prisma.InputJsonValue }
         : {}),
@@ -622,7 +623,7 @@ export class ChecklistRepository {
             ? { autoCompleteRule: autoCompleteRule as Prisma.InputJsonValue }
             : {}),
           requiredForStatus: def.requiredForStatus ?? null,
-          dueDate: computeDueDate(dueDateRule, bookingDate, bookingCreatedAt),
+          dueDate: computeDueDate(dueDateRule, bookingDate, bookingCreatedAt, new Date()),
           ...(dueDateRule !== null
             ? { dueDateRule: dueDateRule as unknown as Prisma.InputJsonValue }
             : {}),
@@ -637,16 +638,18 @@ export class ChecklistRepository {
   async recomputeChecklistDueDates(bookingId: string, bookingDate: Date, bookingCreatedAt: Date) {
     const items = await this.prisma.bookingChecklistItem.findMany({
       where: { bookingId },
-      select: { id: true, dueDateRule: true },
+      select: { id: true, dueDateRule: true, dueDate: true },
     });
     const toUpdate = items.filter((item) => item.dueDateRule !== null);
     if (!toUpdate.length) return;
+    const now = new Date();
     await Promise.all(
       toUpdate.map((item) => {
         const rule = item.dueDateRule as { basis: 'bookingDate' | 'bookingCreation'; offsetDays: number };
+        const floor = recomputeFloor(now, item.dueDate);
         return this.prisma.bookingChecklistItem.update({
           where: { id: item.id },
-          data: { dueDate: computeDueDate(rule, bookingDate, bookingCreatedAt) },
+          data: { dueDate: computeDueDate(rule, bookingDate, bookingCreatedAt, floor) },
         });
       }),
     );

@@ -22,11 +22,11 @@ Without this one-time setup, `git push` and `gh issue edit` will fail with 401/a
 
 ## CI / scripts
 
-Files in `scripts/` are in the `web` filter (the `scripts/**` glob). Changes there trigger the web test job (node `--test` runs) but do NOT trigger ESLint (the lint job only runs `cd apps/web && bun run lint`, not scripts). So removing a `.mjs` in `scripts/` will never surface an ESLint error — verify by running `node --test scripts/<file>.test.mjs` directly instead.
+Files in `scripts/` are in the `web` filter (the `scripts/**` glob). Changes there trigger the web test job (node `--test` runs) but do NOT trigger ESLint (the lint job only runs `cd apps/web && npm run lint`, not scripts). So removing a `.mjs` in `scripts/` will never surface an ESLint error — verify by running `node --test scripts/<file>.test.mjs` directly instead.
 
 ## Web tests (vitest)
 
-The `@rolldown/binding-linux-arm64-gnu` native binding may be missing after a fresh install (only darwin-arm64 ships in the lockfile). Symptom: `vitest run` exits immediately with "Cannot find native binding." Fix: run `bun install` from the repo root — bun resolves the correct platform binding. Tests (`bun run test`) work after that.
+The `@rolldown/binding-linux-arm64-gnu` native binding may be missing after a fresh install (only darwin-arm64 ships in the lockfile). Symptom: `vitest run` exits immediately with "Cannot find native binding." Fix: run `npm install` from the repo root — npm installs the binding for the current platform (the lockfile lists every platform's). Tests (`npm run test`) work after that.
 
 ## Shortcut-detector and deleted files
 
@@ -38,6 +38,6 @@ The pre-commit hook in `apps/web` runs lint + shortcut-detector. ESLint over the
 
 ## Pre-existing test failures (as of 2026-06-20)
 
-`bun run test` in `apps/web` shows 4 failed test files / 7 failed tests:
+`npm run test` in `apps/web` shows 4 failed test files / 7 failed tests:
 - `BookingDetailPage.stories.tsx` — story still references `'+ Add to series'` link which was removed in #528. Pre-existing, not introduced by Music atom slice.
 - Several vitest pool timeout errors appear under resource pressure (environment timeouts, not test failures).

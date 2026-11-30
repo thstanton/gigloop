@@ -72,6 +72,8 @@ Locally the distinction does not apply: there is no pooler in front of the conta
 
 ⚠️ **Railway prod and preprod are the same project and the same service — only the *environment* differs.** `RAILWAY_PROD_PROJECT_ID` and `RAILWAY_PREPROD_PROJECT_ID` hold the same id, and both `*_SERVICE` variables say `valiant-respect`. So `RAILWAY_PREPROD_ENVIRONMENT` is the **only** thing keeping a preprod deploy out of prod, and `railway up` with a wrong `--environment` exits 0 having deployed to the wrong place. The variables are qualified anyway (ADR-0075 §3): an unqualified name is how you end up editing the wrong one. Vercel is not like this — prod and preprod are separate projects, which is why `vercel deploy --prod` is safe in both workflows.
 
+**The API image builds from the repo root (ADR-0087).** The Railway service's Root Directory is the repo root and its config path is `apps/api/railway.json`, which points at `apps/api/Dockerfile`. The root context is what lets the image install with `npm ci` from the root `package-lock.json`, so prod runs exactly the versions CI tested. The image's Node major must match `.nvmrc`; the CI lint job fails if they differ.
+
 The two are deliberately the same shape. Prod's extra first step is the durable `pre-release-<tag>` Neon branch that ADR-0044 §6 makes the rollback target. Preprod takes no snapshot — it is synthetic and disposable — and does not reseed (ADR-0044 §7: seed once, evolve via migrations).
 
 **A merge to `main` does not reach real users.** Prod ships only when a human runs "Promote to prod" and it survives the guard.
@@ -94,7 +96,7 @@ Five mechanisms, one per database. There is no sixth, and nothing is migrated by
 | preprod | `preprod.yml` | On merge to `main`, before the API deploys |
 | CI integration | `ci.yml` → `integration` | Per PR, against a fresh Neon branch |
 | CI e2e | `ci.yml` → `e2e` | Per PR, against a fresh Neon branch |
-| local | `bun run db:migrate` (`prisma migrate deploy`), or `prisma migrate dev` to author a new one | ✅ By you, against the Docker container |
+| local | `npm run db:migrate` (`prisma migrate deploy`), or `prisma migrate dev` to author a new one | ✅ By you, against the Docker container |
 
 Separately, **`migration-rehearsal.yml`** (manual, on demand) clones *prod* to an ephemeral Neon branch, applies pending migrations there and reports whether they applied cleanly and how long they locked. Run it before tagging a release that carries schema changes. It validates that a migration **applies**; it cannot tell you the migration is *right* — a cleanly-applying migration can still be semantically destructive. That is what expand/contract (ADR-0044 §5) and the rollback branch (§6) are for.
 

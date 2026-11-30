@@ -30,7 +30,7 @@ Before writing the ticket, do the **component inventory pass**: read `apps/web/s
 ### 2. Journey-annotated (does this ticket change a user journey?)
 End-to-end coverage is **not** a per-ticket tier. It is the curated real-stack Playwright suite (**ADR-0048**). So at planning time, ask of each ticket: **does it change a money-path user journey?** That means booking lifecycle, contract signing via the portal, invoice issue → send → paid, contact management, or onboarding. If yes, the ticket records a deliberate decision on two independent questions:
 - **A new/updated curated spec?** If the ticket alters a flow the suite covers (or should), name the spec to add or update as an explicit task. If it doesn't warrant one, say so: silence is not a decision.
-- **A CLI walkthrough now?** For new-development breakage the suite doesn't yet guard (the ADR-0048 motivating case), the ticket may direct a one-off `bun run test:e2e -- --ui` walkthrough before merge. This is separate from adding to the permanent suite.
+- **A CLI walkthrough now?** For new-development breakage the suite doesn't yet guard (the ADR-0048 motivating case), the ticket may direct a one-off `npm run test:e2e -- --ui` walkthrough before merge. This is separate from adding to the permanent suite.
 
 Most tickets touch no journey and record "no journey change."
 

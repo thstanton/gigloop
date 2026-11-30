@@ -544,15 +544,28 @@ export const CHECKLIST_DEFAULTS: ChecklistDefaultItem[] = [
   },
 ];
 
+// `notBefore` floors a rule-derived date so it never lands in the past (#1106): a short-notice
+// booking makes an item due *now*, not N days overdue. Callers pass *now* at seeding, and
+// min(now, currentDueDate) on a booking-date recompute so a genuinely overdue item stays overdue.
+// Omitted only by the dev seed script, which keeps raw rule dates.
 export function computeDueDate(
   rule: DueDateRule | null,
   bookingDate: Date,
   bookingCreatedAt: Date,
+  notBefore?: Date,
 ): Date | null {
   if (!rule) return null;
   const base = new Date(rule.basis === 'bookingDate' ? bookingDate : bookingCreatedAt);
   base.setDate(base.getDate() + rule.offsetDays);
+  if (notBefore && base < notBefore) return new Date(notBefore);
   return base;
+}
+
+// The floor for a booking-date recompute: the earlier of now and the item's current dueDate,
+// so moving the booking date can pull an item forward to now but never launders one that was
+// already overdue (#1106).
+export function recomputeFloor(now: Date, currentDueDate: Date | null): Date {
+  return currentDueDate && currentDueDate < now ? currentDueDate : now;
 }
 
 // The `order` to assign an on-demand-seeded reminder (ADR-0052 / PRD #538 Module 4)

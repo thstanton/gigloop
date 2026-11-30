@@ -2,7 +2,10 @@
   "name": "gigloop",
   "version": "1.0.0",
   "private": true,
-  "workspaces": ["apps/*", "e2e"],
+  "workspaces": [
+    "apps/*",
+    "e2e"
+  ],
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
     "build": "npm run build -ws --if-present",
@@ -17,12 +20,6 @@
     "seed": "npm run seed -w apps/api"
   },
   "devDependencies": {
-    "@storybook/react": "^10.4.1",
-    "@storybook/react-vite": "^10.4.1",
-    "concurrently": "^9.0.0",
-    "storybook": "^10.4.1"
-  },
-  "dependencies": {
-    "@radix-ui/react-switch": "^1.2.6"
+    "concurrently": "^9.2.5"
   }
 }

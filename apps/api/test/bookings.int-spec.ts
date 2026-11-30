@@ -6,8 +6,16 @@ import { TEST_USER_ID } from './test-auth.guard';
 import { CHECKLIST_DEFAULTS } from '../src/checklist/checklist-defaults';
 
 const OTHER_USER_ID = 'other-user-id';
-const FUTURE_DATE = '2027-09-15T14:00:00.000Z';
-const LATER_DATE = '2027-11-20T14:00:00.000Z';
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Relative to now, not fixed calendar dates: due dates are floored at now (#1106), so a fixed
+// date would silently start flooring the -60d contract deadline once it drew within 60 days.
+const daysFromNow = (days: number) => {
+  const d = new Date(Date.now() + days * DAY_MS);
+  d.setUTCHours(14, 0, 0, 0);
+  return d.toISOString();
+};
+const FUTURE_DATE = daysFromNow(365);
+const LATER_DATE = daysFromNow(365 + 66);
 
 describe('Booking lifecycle (integration)', () => {
   let app: INestApplication;
@@ -77,6 +85,23 @@ describe('Booking lifecycle (integration)', () => {
       const bookingDate = new Date(FUTURE_DATE).getTime();
       const dueDate = new Date(contractGoal!.dueDate!).getTime();
       expect(Math.abs(dueDate - (bookingDate - 60 * 24 * 60 * 60 * 1000))).toBeLessThan(1000);
+
+      await prisma.booking.delete({ where: { id: bookingId } });
+    });
+
+    it('seeds a short-notice deadline as due now, not overdue (#1106)', async () => {
+      const before = Date.now();
+      const res = await createBooking({ date: daysFromNow(10) });
+      expect(res.status).toBe(201);
+      const bookingId = res.body.id as string;
+
+      // The -60d contract deadline would be ~50 days in the past; it is floored at seeding time.
+      const contractGoal = await prisma.bookingChecklistItem.findFirst({
+        where: { bookingId, key: 'get_contract_signed' },
+      });
+      const dueDate = new Date(contractGoal!.dueDate!).getTime();
+      expect(dueDate).toBeGreaterThanOrEqual(before);
+      expect(dueDate).toBeLessThanOrEqual(Date.now());
 
       await prisma.booking.delete({ where: { id: bookingId } });
     });
