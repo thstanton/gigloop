@@ -1,9 +1,22 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Eye, EyeOff } from 'lucide-react';
 import { expect } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
+import { Card } from '@/components/common/Card';
 import DetailsCard from './DetailsCard';
 import type { BookingLogisticsEntry } from '@/types/api';
+
+/** Story-only preview of the compact indicators; production integration is deferred for review. */
+function CompactIndicatorPreview({ visible, children }: { visible: boolean; children: string }) {
+  const Icon = visible ? Eye : EyeOff;
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs ${visible ? 'font-semibold text-primary' : 'text-muted'}`}>
+      <Icon size={12} aria-hidden />
+      {children}
+    </span>
+  );
+}
 
 const entry = (value: string, icon?: string): BookingLogisticsEntry => ({
   value,
@@ -114,5 +127,43 @@ export const BandFieldsVisibleWhenEnabled: Story = {
     await expect(canvas.getByText('Emily by train, Mike collects Phil')).toBeVisible();
     await expect(canvas.getByText('Outfits')).toBeVisible();
     await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
+  },
+};
+
+/** Story-only layout preview for the two independent portal indicators under each detail value. */
+export const WithPortalIndicators: Story = {
+  render: () => (
+    <Card title="Details">
+      <div>
+        <div className="py-3 flex items-start gap-2.5 border-b border-border">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-muted">Dress code</p>
+            <p className="text-sm text-foreground">Black tie</p>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              <CompactIndicatorPreview visible>Visible on Client Portal</CompactIndicatorPreview>
+              <CompactIndicatorPreview visible={false}>Not visible to players</CompactIndicatorPreview>
+            </div>
+          </div>
+        </div>
+        <div className="py-3 flex items-start gap-2.5">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-muted">Outfits</p>
+            <p className="text-sm text-foreground">Black suits, no ties</p>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              <CompactIndicatorPreview visible={false}>Not visible to client</CompactIndicatorPreview>
+              <CompactIndicatorPreview visible>Visible on Band Portal</CompactIndicatorPreview>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Card>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Black tie')).toBeVisible();
+    await expect(canvas.getByText('Visible on Client Portal')).toBeVisible();
+    await expect(canvas.getByText('Not visible to players')).toBeVisible();
+    await expect(canvas.getByText('Black suits, no ties')).toBeVisible();
+    await expect(canvas.getByText('Not visible to client')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
   },
 };

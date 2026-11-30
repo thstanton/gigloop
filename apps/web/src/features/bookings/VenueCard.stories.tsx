@@ -1,9 +1,22 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Eye } from 'lucide-react';
 import { expect } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
+import { Card } from '@/components/common/Card';
+import { GhostButton } from '@/components/common/GhostButton';
 import VenueCard from './VenueCard';
 import type { Contact } from '@/types/api';
+
+/** Story-only preview of the future passive indicator in the Venue card header. */
+function BandPortalHeaderPreview() {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+      <Eye size={12} aria-hidden />
+      Visible on Band Portal
+    </span>
+  );
+}
 
 const minimalVenue: Contact = {
   id: 'v1', name: 'The Grand Ballroom', email: null, phone: null,
@@ -55,5 +68,28 @@ export const Full: Story = {
     await expect(canvas.getByText('Parking')).toBeVisible();
     await expect(canvas.getByText('Access')).toBeVisible();
     await expect(canvas.getByText('Equipment')).toBeVisible();
+  },
+};
+
+/** Story-only layout preview; the VenueCard production header is unchanged in this checkpoint. */
+export const WithBandPortalIndicator: Story = {
+  render: () => (
+    <Card
+      title="Venue"
+      action={
+        <div className="flex items-center gap-2">
+          <BandPortalHeaderPreview />
+          <GhostButton variant="primary" size="xs">Edit</GhostButton>
+        </div>
+      }
+    >
+      <p className="text-sm font-medium text-foreground">Kensington Palace</p>
+      <p className="text-sm text-muted mt-0.5">1 Kensington Palace, London, W8 4PX</p>
+    </Card>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Venue')).toBeVisible();
+    await expect(canvas.getByText('Visible on Band Portal')).toBeVisible();
+    await expect(canvas.getByText('Kensington Palace')).toBeVisible();
   },
 };
