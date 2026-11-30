@@ -52,12 +52,12 @@ export interface BandPortalRosterLineup {
   chairIds: string[];
 }
 
-// One `shareWithBand` logistics entry (ADR-0072 §4, ADR-0073 §2) — `key` lets the frontend look up
-// its label from the existing `LOGISTICS_FIELD_LABELS` map (apps/web/src/lib/constants.ts) rather
-// than this module re-declaring labels the web app already owns.
+// One band-facing logistics entry (ADR-0072 §4, ADR-0073 §2). Built-in keys use their frontend
+// label map; custom entries carry their own label in the booking's logistics JSON.
 export interface BandPortalLogisticsEntry {
   key: string;
   value: string;
+  label?: string;
 }
 
 export interface BandPortalVenueAddress {
@@ -156,15 +156,13 @@ type _SelfFieldsCoverage = AssertNever<Exclude<keyof BandPortalSelfView, SelfFie
 type _SelfFieldsNoExtraRows = AssertNever<Exclude<SelfFieldKey, keyof BandPortalSelfView>>;
 
 // A local mirror of the *static, per-field-type* `LOGISTICS_FIELDS.shareWithBand` column
-// (apps/web/src/lib/constants.ts) — deliberately NOT `BookingLogisticsEntry.shareWithBand`, the
-// other, per-entry flag on the same name. That flag is organiser-toggled on the live value and, per
-// its own doc comment in constants.ts, "currently always `false` with no UI to set it" — filtering
-// on it would cross nothing at all, not even arrival time. The API can't import the frontend's
+// (apps/web/src/lib/constants.ts). Built-ins stay fixed by this table; custom fields are appended
+// only when their own logistics entry has `shareWithBand: true`. The API can't import the frontend's
 // table (no shared package exists between the two workspaces — the same boundary
-// `DocumentTypeValue` crosses in portal-visibility.ts), so this is a disclosed second declaration,
-// not an oversight. `dressCode` is deliberately absent — the client's dress-code spec doesn't cross,
-// only the leader's own `outfits` implementation of it (ADR-0072 §4). Order here is the display
-// order on the portal.
+// `DocumentTypeValue` crosses in portal-visibility.ts), so this remains a disclosed second
+// declaration. `dressCode` is deliberately absent — the client's dress-code spec does not cross,
+// only the leader's own `outfits` implementation of it (ADR-0072 §4). This list determines built-in
+// display order; shared custom entries follow in their stored order.
 const BAND_SHARED_LOGISTICS_KEYS = [
   'arrivalTime',
   'soundCheckTime',
@@ -263,15 +261,52 @@ function buildResponseMessage(status: BandMemberStatus): BandPortalResponseMessa
   return 'Can you play this gig?';
 }
 
-function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const map = raw as Record<string, { value?: unknown } | undefined>;
-  const entries: BandPortalLogisticsEntry[] = [];
-  for (const key of BAND_SHARED_LOGISTICS_KEYS) {
+interface RawLogisticsEntry {
+  value?: unknown;
+  label?: unknown;
+  shareWithBand?: unknown;
+}
+
+type RawLogisticsMap = Record<string, RawLogisticsEntry | undefined>;
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function readLogisticsMap(raw: unknown): RawLogisticsMap | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return raw as RawLogisticsMap;
+}
+
+function buildBuiltInBandLogistics(map: RawLogisticsMap): BandPortalLogisticsEntry[] {
+  return BAND_SHARED_LOGISTICS_KEYS.flatMap((key) => {
     const value = map[key]?.value;
-    if (typeof value === 'string' && value.trim() !== '') entries.push({ key, value });
-  }
-  return entries;
+    return isNonEmptyString(value) ? [{ key, value }] : [];
+  });
+}
+
+function isSharedCustomLogisticsEntry(
+  key: string,
+  entry: RawLogisticsEntry | undefined,
+): entry is RawLogisticsEntry & { label: string; value: string; shareWithBand: true } {
+  return /^customField\d+$/.test(key) &&
+    entry?.shareWithBand === true &&
+    isNonEmptyString(entry.label) &&
+    isNonEmptyString(entry.value);
+}
+
+function buildSharedCustomBandLogistics(map: RawLogisticsMap): BandPortalLogisticsEntry[] {
+  return Object.entries(map).flatMap(([key, entry]) =>
+    isSharedCustomLogisticsEntry(key, entry)
+      ? [{ key, label: entry.label, value: entry.value }]
+      : [],
+  );
+}
+
+function buildBandLogistics(raw: unknown): BandPortalLogisticsEntry[] {
+  const map = readLogisticsMap(raw);
+  if (!map) return [];
+  return [...buildBuiltInBandLogistics(map), ...buildSharedCustomBandLogistics(map)];
 }
 
 function buildOwnChairIds(chairs: BandPortalMapperInput['chairs'], selfMemberId: string): string[] {

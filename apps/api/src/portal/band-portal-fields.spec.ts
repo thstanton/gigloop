@@ -352,7 +352,52 @@ describe('mapBandPortalView — self scope', () => {
 });
 
 describe('mapBandPortalView — logistics field wall', () => {
-  it('crosses only the declared shareWithBand keys, in canonical order', () => {
+  it('keeps built-ins fixed and appends only custom fields explicitly shared with the band', () => {
+    const view = mapBandPortalView(
+      baseInput({
+        booking: {
+          title: null,
+          date: new Date('2027-01-01'),
+          logistics: {
+            arrivalTime: {
+              value: '17:00',
+              shareWithBand: false,
+              shareWithClient: false,
+            },
+            customField1: {
+              label: 'Parking instructions',
+              value: 'Use the south gate.',
+              shareWithBand: true,
+              shareWithClient: false,
+            },
+            customField2: {
+              label: 'Organiser note',
+              value: 'Keep this private.',
+              shareWithBand: false,
+              shareWithClient: true,
+            },
+            customField3: {
+              value: 'Missing label',
+              shareWithBand: true,
+              shareWithClient: false,
+            },
+            customField4: {
+              label: 'No explicit sharing choice',
+              value: 'Keep this private too.',
+              shareWithClient: true,
+            },
+          },
+        },
+      }),
+    );
+
+    expect(view.roster.logistics).toEqual([
+      { key: 'arrivalTime', value: '17:00' },
+      { key: 'customField1', label: 'Parking instructions', value: 'Use the south gate.' },
+    ]);
+  });
+
+  it('crosses only the declared band-facing built-ins, in canonical order', () => {
     const view = mapBandPortalView(
       baseInput({
         booking: {

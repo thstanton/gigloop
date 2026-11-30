@@ -2,7 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn } from 'storybook/test';
 import { MemoryRouter } from 'react-router-dom';
 import { BandGigSheet } from './BandGigSheet';
-import type { BandPortalData, BandPortalRosterLineup } from '@/types/api';
+import type {
+  BandPortalData,
+  BandPortalRosterLineup,
+  BandPortalRosterView,
+} from '@/types/api';
 
 type ActiveBandPortalData = Extract<BandPortalData, { cancelled: false }>;
 
@@ -87,6 +91,11 @@ const ACTIVE_DATA: ActiveBandPortalData = {
     firstPlayingTime: '17:30',
   },
 };
+
+const ON_THE_DAY_WITH_CUSTOM_LOGISTICS: BandPortalRosterView['logistics'] = [
+  { key: 'performanceSpace', value: 'Marquee stage' },
+  { key: 'customField1', label: 'Parking instructions', value: 'Use the south gate.' },
+];
 
 const PRIYA_DATA: ActiveBandPortalData = {
   ...ACTIVE_DATA,
@@ -291,6 +300,26 @@ export const Default: Story = {
     await expect(canvas.getByText('Arrive')).toBeVisible();
     await expect(canvas.getByText('Soundcheck')).toBeVisible();
     await expect(canvas.getByText('Finish')).toBeVisible();
+  },
+};
+
+export const OnTheDayWithCustom: Story = {
+  name: 'On the day lists built-in details and a shared custom field',
+  args: {
+    data: {
+      ...ACTIVE_DATA,
+      roster: {
+        ...ACTIVE_DATA.roster,
+        logistics: ON_THE_DAY_WITH_CUSTOM_LOGISTICS,
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('On the day')).toBeVisible();
+    await expect(canvas.getByText('Performance space')).toBeVisible();
+    await expect(canvas.getByText('Marquee stage')).toBeVisible();
+    await expect(canvas.getByText('Parking instructions')).toBeVisible();
+    await expect(canvas.getByText('Use the south gate.')).toBeVisible();
   },
 };
 
