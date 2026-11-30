@@ -1,8 +1,10 @@
 import { join, dirname } from 'path';
 import { createRequire } from 'module';
+import { writeFile } from 'fs/promises';
 import { buildInvoiceDefinition, type InvoicePdfData } from './invoice-document';
 import { buildSongListDefinition, type SongListPdfData } from './song-list-document';
 import { buildCallSheetDefinition, type CallSheetPdfData } from './call-sheet-document';
+import { callSheetWeddingFixture } from './call-sheet-wedding.fixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let pdfmake: any;
@@ -32,6 +34,12 @@ beforeAll(() => {
       bold: join(customFontsDir, 'Commissioner-Medium.ttf'),
       italics: join(customFontsDir, 'Commissioner-Regular.ttf'),
       bolditalics: join(customFontsDir, 'Commissioner-Medium.ttf'),
+    },
+    MajorMonoDisplay: {
+      normal: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      bold: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      italics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+      bolditalics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
     },
   });
   pdfmake.setLocalAccessPolicy(() => true);
@@ -73,43 +81,6 @@ const songListData: SongListPdfData = {
   submittedAt: '2024-05-01 10:00:00 UTC',
 };
 
-const callSheetData: CallSheetPdfData = {
-  branding: {
-    businessName: 'Test Musician',
-    musicianName: 'Test Musician',
-    email: 'test@example.com',
-    phone: null,
-    logoUrl: null,
-    brandColour: '#1a1a1a',
-  },
-  bookingTitle: 'The Hartley Wedding',
-  bookingDate: '2027-06-12T00:00:00.000Z',
-  venueName: 'The Old Barn',
-  venueAddress: { line1: '1 Barn Lane', line2: null, city: 'Hartley', county: null, postcode: 'HT1 1AA', country: null },
-  segments: [
-    { id: 'p1', label: 'Ceremony', icon: 'music', order: 0 },
-    { id: 'p2', label: 'Evening Party', icon: 'music', order: 1 },
-  ],
-  chairs: [
-    {
-      id: 'chair-1',
-      role: 'Vocals',
-      memberName: 'Dave Smith',
-      callTimes: [
-        { segmentId: 'p1', segmentLabel: 'Ceremony', startTime: '13:00' },
-        { segmentId: 'p2', segmentLabel: 'Evening Party', startTime: '20:00' },
-      ],
-    },
-    {
-      id: 'chair-2',
-      role: 'Bass',
-      memberName: null,
-      callTimes: [{ segmentId: 'p2', segmentLabel: 'Evening Party', startTime: '20:00' }],
-    },
-  ],
-  generatedAt: '27 Sep 2026, 14:32',
-};
-
 describe('PDF generation', () => {
   it('generates invoice PDF using Commissioner + PlayfairDisplay fonts', async () => {
     const docDef = buildInvoiceDefinition(invoiceData);
@@ -139,11 +110,14 @@ describe('PDF generation', () => {
   });
 
   it('generates call sheet PDF using Commissioner font', async () => {
-    const docDef = buildCallSheetDefinition(callSheetData);
+    const docDef = buildCallSheetDefinition(callSheetWeddingFixture);
     const buffer: Buffer = await pdfmake.createPdf(docDef).getBuffer();
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.length).toBeGreaterThan(0);
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
+    // Opt-in scratchpad output for the artboard review gate; normal test runs remain side-effect free.
+    const reviewPath = process.env.CALL_SHEET_REVIEW_PDF_PATH;
+    if (reviewPath) await writeFile(reviewPath, buffer);
   });
 });
 
@@ -230,51 +204,81 @@ describe('invoice bill-to address', () => {
   });
 });
 
-// #893 (ADR-0073 §4): the call sheet is forwardable, so no fee may ever appear on it —
-// `CallSheetPdfData`'s `chairs` field (`BandPortalRosterChair[]`) structurally has no fee, but this
-// asserts the rendered page too, since a structural guarantee on the input type says nothing about
-// what a future change to this builder might add to the content tree.
-describe('call sheet (#893, ADR-0073 §4)', () => {
-  it('never renders a currency amount anywhere on the page', () => {
-    const texts = collectText(buildCallSheetDefinition(callSheetData).content);
-    expect(texts.some((t) => t.includes('£'))).toBe(false);
+describe('call sheet document definition shape', () => {
+  it('uses A4 portrait and places its two-column day/players block before Contact', () => {
+    const definition = buildCallSheetDefinition(callSheetWeddingFixture);
+    const content = definition.content as unknown as Array<Record<string, unknown>>;
+    const twoColumnBlock = content.find((item) => {
+      const labels = collectText(item);
+      return labels.includes('RUNNING ORDER') && labels.includes("WHO'S PLAYING");
+    });
+    const allText = collectText(content);
+
+    expect(definition.pageSize).toBe('A4');
+    expect((twoColumnBlock?.columns as unknown[] | undefined)).toHaveLength(2);
+    expect(allText.indexOf('RUNNING ORDER')).toBeLessThan(allText.indexOf("WHO'S PLAYING"));
+    expect(allText.indexOf("WHO'S PLAYING")).toBeLessThan(allText.indexOf('CONTACT'));
   });
 
-  it('renders one column per segment, with each chair\'s call time in the right column', () => {
-    const texts = collectText(buildCallSheetDefinition(callSheetData).content);
-    expect(texts).toContain('Ceremony');
-    expect(texts).toContain('Evening Party');
-    expect(texts).toContain('13:00');
-    expect(texts).toContain('20:00');
+  it('prints package-grouped running order and lineup headings with the three roster columns', () => {
+    const allText = collectText(buildCallSheetDefinition(callSheetWeddingFixture).content);
+
+    expect(allText).toContain('TIME');
+    expect(allText).toContain('ITEM');
+    expect(allText).toContain('PART');
+    expect(allText).toContain('PLAYER');
+    expect(allText).toContain('FIRST PLAYING');
+    expect(allText).toContain('Drinks & Wedding breakfast · Trio');
+    expect(allText).toContain('20:00');
+    expect(allText).toContain('Saturday 14 November');
   });
 
-  it('renders a part without a confirmed name as tbc, never as vacant', () => {
-    const texts = collectText(buildCallSheetDefinition(callSheetData).content);
-    expect(texts).toContain('Bass');
-    expect(texts).toContain('tbc');
-    expect(texts).not.toContain('Vacant');
-  });
-
-  it('self-dates the footer with the generation timestamp and the check-your-portal line', () => {
-    const def = buildCallSheetDefinition(callSheetData);
-    const footer =
-      typeof def.footer === 'function'
-        ? def.footer(1, 1, { width: 595, height: 842, orientation: 'portrait' })
-        : def.footer;
-    const texts = collectText(footer);
-    expect(texts).toContain('Generated 27 Sep 2026, 14:32 — check your portal');
-  });
-
-  it('falls back to a single "Call time" column for a package-less booking', () => {
-    const packageLess: CallSheetPdfData = {
-      ...callSheetData,
-      segments: [],
+  it('collapses a repeated confirmed part to one “as above” row', () => {
+    const repeatedLineupData: CallSheetPdfData = {
+      ...callSheetWeddingFixture,
+      lineups: [
+        ...callSheetWeddingFixture.lineups,
+        { id: 'repeat', label: 'Evening trio', packageLabels: ['Late set'], chairIds: ['repeat-keys', 'repeat-bass', 'repeat-sax'] },
+      ],
       chairs: [
-        { id: 'chair-1', role: 'Vocals', memberName: 'Dave Smith', callTimes: [{ segmentId: null, segmentLabel: null, startTime: '18:00' }] },
+        ...callSheetWeddingFixture.chairs,
+        { id: 'repeat-keys', role: 'Keys', memberName: 'Morgan Lee', callTimes: [] },
+        { id: 'repeat-bass', role: 'Bass', memberName: 'Jamie Park', callTimes: [] },
+        { id: 'repeat-sax', role: 'Sax', memberName: 'Taylor Reed', callTimes: [] },
       ],
     };
-    const texts = collectText(buildCallSheetDefinition(packageLess).content);
-    expect(texts).toContain('Call time');
-    expect(texts).toContain('18:00');
+    const allText = collectText(buildCallSheetDefinition(repeatedLineupData).content);
+
+    expect(allText).toContain('Keys, Bass, Sax — as above');
+    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(2);
+  });
+
+  it('marks unconfirmed players as tbc and excludes fee/status data and retired copy', () => {
+    const definition = buildCallSheetDefinition(callSheetWeddingFixture);
+    const allText = collectText(definition.content);
+    const serialized = JSON.stringify(definition);
+
+    expect(allText).toContain('tbc');
+    expect(serialized).toContain('"italics":true');
+    expect(allText.some((text) => text.includes('£'))).toBe(false);
+    expect(serialized).not.toMatch(/"[^"]*status[^"]*"\s*:/i);
+    expect(serialized).not.toMatch(/"(?:ADDED|INVITED|CONFIRMED|DECLINED|REMOVED)"/);
+    expect(allText).not.toContain('Vacant');
+    expect(allText.some((text) => /call time/i.test(text))).toBe(false);
+  });
+
+  it('uses the self-dating footer with the current generation notice', () => {
+    const definition = buildCallSheetDefinition(callSheetWeddingFixture);
+    const footer =
+      typeof definition.footer === 'function'
+        ? definition.footer(1, 1, { width: 595, height: 842, orientation: 'portrait' })
+        : definition.footer;
+
+    expect(collectText(footer)).toContain(
+      'Generated 14 Nov 2026, 10:00 — details can change: check your portal for the latest.',
+    );
+    expect(collectText(footer)).toContain('Powered by ');
+    expect(collectText(footer)).toContain('GigLoop');
+    expect(JSON.stringify(footer)).toContain('"font":"MajorMonoDisplay"');
   });
 });
