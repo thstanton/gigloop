@@ -220,20 +220,57 @@ describe('call sheet document definition shape', () => {
     expect(allText.indexOf("WHO'S PLAYING")).toBeLessThan(allText.indexOf('CONTACT'));
   });
 
-  it('prints package-grouped running order and lineup headings with the three roster columns', () => {
+  it('prints package-grouped running order and lineup headings with the roster columns', () => {
     const allText = collectText(buildCallSheetDefinition(callSheetWeddingFixture).content);
 
     expect(allText).toContain('TIME');
     expect(allText).toContain('ITEM');
     expect(allText).toContain('PART');
     expect(allText).toContain('PLAYER');
-    expect(allText).toContain('FIRST PLAYING');
+    expect(allText).toContain('First playing');
     expect(allText).toContain('Drinks & Wedding breakfast · Trio');
     expect(allText).toContain('20:00');
     expect(allText).toContain('Saturday 14 November');
   });
 
-  it('collapses a repeated confirmed part to one “as above” row', () => {
+  it('prints one earliest scheduled time per lineup, shared across every part row', () => {
+    const allText = collectText(buildCallSheetDefinition(callSheetWeddingFixture).content);
+
+    expect(allText.filter((text) => text === '15:00')).toHaveLength(4);
+    expect(allText.filter((text) => text === '20:00')).toHaveLength(6);
+    expect(allText).not.toContain('15:00 · 17:00');
+    expect(allText.some((text) => /First playing at/i.test(text))).toBe(false);
+  });
+
+  it('prints shared logistics in portal order, followed by venue parking and access', () => {
+    const allText = collectText(buildCallSheetDefinition(callSheetWeddingFixture).content);
+    const onTheDayIndex = allText.indexOf('ON THE DAY');
+    const performanceSpaceIndex = allText.indexOf('Performance space');
+    const foodProvidedIndex = allText.indexOf('Food provided');
+    const travelPlanIndex = allText.indexOf('Travel plan');
+    const outfitsIndex = allText.indexOf('Outfits');
+    const loadInIndex = allText.indexOf('Load-in');
+    const parkingIndex = allText.indexOf('Parking');
+    const accessIndex = allText.indexOf('Access');
+
+    expect(allText).toContain('Performance space');
+    expect(allText).toContain('Travel plan');
+    expect(allText).toContain('Load-in');
+    expect(onTheDayIndex).toBeLessThan(performanceSpaceIndex);
+    expect(performanceSpaceIndex).toBeLessThan(foodProvidedIndex);
+    expect(foodProvidedIndex).toBeLessThan(travelPlanIndex);
+    expect(travelPlanIndex).toBeLessThan(outfitsIndex);
+    expect(outfitsIndex).toBeLessThan(loadInIndex);
+    expect(loadInIndex).toBeLessThan(parkingIndex);
+    expect(parkingIndex).toBeLessThan(accessIndex);
+    expect(allText).toContain('Use the south gate for player parking.');
+    expect(allText).toContain('Step-free entrance on the east side.');
+    expect(allText).toContain('Alex Hartley');
+    expect(allText).toContain('alex@example.com');
+    expect(allText).toContain('+44 7700 900123');
+  });
+
+  it('keeps every projected roster part when a confirmed player holds multiple packages', () => {
     const repeatedLineupData: CallSheetPdfData = {
       ...callSheetWeddingFixture,
       lineups: [
@@ -249,8 +286,8 @@ describe('call sheet document definition shape', () => {
     };
     const allText = collectText(buildCallSheetDefinition(repeatedLineupData).content);
 
-    expect(allText).toContain('Keys, Bass, Sax — as above');
-    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(2);
+    expect(allText).not.toContain('Keys, Bass, Sax — as above');
+    expect(allText.filter((text) => text === 'Morgan Lee')).toHaveLength(3);
   });
 
   it('marks unconfirmed players as tbc and excludes fee/status data and retired copy', () => {
@@ -265,6 +302,7 @@ describe('call sheet document definition shape', () => {
     expect(serialized).not.toMatch(/"(?:ADDED|INVITED|CONFIRMED|DECLINED|REMOVED)"/);
     expect(allText).not.toContain('Vacant');
     expect(allText.some((text) => /call time/i.test(text))).toBe(false);
+    expect(allText.some((text) => /First playing at/i.test(text))).toBe(false);
   });
 
   it('uses the self-dating footer with the current generation notice', () => {

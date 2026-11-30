@@ -4,6 +4,7 @@ import type {
   BandPortalRosterLineup,
   BandPortalRunningOrderSet,
   BandPortalSegment,
+  BandPortalLogisticsEntry,
   BandPortalVenueAddress,
 } from '../portal/band-portal-fields';
 import {
@@ -32,14 +33,29 @@ export interface CallSheetPdfData {
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   segments: BandPortalSegment[];
   sets: BandPortalRunningOrderSet[];
   lineups: BandPortalRosterLineup[];
   chairs: BandPortalRosterChair[];
-  /** Only the three generic whole-booking anchors are used here; B7 adds the full logistics block. */
-  dayAnchors: CallSheetDayAnchor[];
+  /** The portal's ordered roster projection; never reconstruct this list for the call sheet. */
+  logistics: BandPortalLogisticsEntry[];
   /** Pre-formatted display timestamp — the self-dating footer text (ADR-0073 §4). */
   generatedAt: string;
+}
+
+export function toCallSheetDayAnchor(entry: BandPortalLogisticsEntry): CallSheetDayAnchor | null {
+  switch (entry.key) {
+    case 'arrivalTime':
+      return { label: 'Arrive', startTime: entry.value };
+    case 'soundCheckTime':
+      return { label: 'Soundcheck', startTime: entry.value };
+    case 'finishTime':
+      return { label: 'Finish', startTime: entry.value };
+    default:
+      return null;
+  }
 }
 
 function formatDate(iso: string): string {

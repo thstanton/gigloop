@@ -392,7 +392,7 @@ describe('mapBandPortalView — logistics field wall', () => {
     );
 
     expect(view.roster.logistics).toEqual([
-      { key: 'arrivalTime', value: '17:00' },
+      { key: 'arrivalTime', label: 'Arrival time', value: '17:00' },
       { key: 'customField1', label: 'Parking instructions', value: 'Use the south gate.' },
     ]);
   });
@@ -413,8 +413,8 @@ describe('mapBandPortalView — logistics field wall', () => {
       }),
     );
     expect(view.roster.logistics).toEqual([
-      { key: 'arrivalTime', value: '17:00' },
-      { key: 'finishTime', value: '23:00' },
+      { key: 'arrivalTime', label: 'Arrival time', value: '17:00' },
+      { key: 'finishTime', label: 'Finish time', value: '23:00' },
     ]);
   });
 
