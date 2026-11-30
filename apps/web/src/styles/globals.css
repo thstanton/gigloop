@@ -222,6 +222,11 @@
   .border-l-status-ready       { border-left-color: hsl(var(--status-ready)); }
   .border-l-status-complete    { border-left-color: hsl(var(--status-complete)); }
   .border-l-status-cancelled   { border-left-color: hsl(var(--status-cancelled)); }
+
+  /* Hide the scrollbar on horizontally scrolling rows (e.g. filter tabs) while
+     keeping them scrollable. Not built into Tailwind 3. */
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
 }
 
 /* ─── Tiptap editor content ─────────────────────────────────────────── */
