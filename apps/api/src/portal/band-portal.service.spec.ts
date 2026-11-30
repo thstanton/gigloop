@@ -138,8 +138,18 @@ describe('BandPortalService.getBandPortalData', () => {
       firstPlayingTime: '18:00',
     });
     expect(result.roster.chairs).toEqual([
-      { id: 'chair-1', role: 'Sax', memberName: 'Dave', callTimes: [] },
-      { id: 'chair-2', role: 'Bass', memberName: null, callTimes: [] },
+      {
+        id: 'chair-1',
+        role: 'Sax',
+        memberName: 'Dave',
+        callTimes: [{ segmentId: 'pkg-1', segmentLabel: 'Drinks', startTime: '18:00' }],
+      },
+      {
+        id: 'chair-2',
+        role: 'Bass',
+        memberName: null,
+        callTimes: [{ segmentId: 'pkg-1', segmentLabel: 'Drinks', startTime: '18:00' }],
+      },
     ]);
     expect(result.roster.lineups).toEqual([
       { id: 'l1', label: 'Duo', packageLabels: ['Drinks'], chairIds: ['chair-1', 'chair-2'] },
