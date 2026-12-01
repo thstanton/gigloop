@@ -1,0 +1,34 @@
+# Dependency automation (#1118, split from #1115).
+#
+# One grouped weekly PR per ecosystem. npm gets minor + patch only: npm majors
+# are deliberately NOT proposed by the bot, because each is decided through its
+# own issue (see #1115) so it can be reverted on its own. Action majors are
+# still proposed.
+#
+# Security updates keep Dependabot's default: one PR per advisory. Groups below
+# have no `applies-to`, which defaults to `version-updates`, so they don't batch
+# security PRs. GitHub's docs don't say whether the major `ignore` also stops a
+# security fix that needs a major bump. If an alert says "cannot update because
+# of ignore conditions", that fix needs its own issue.
+version: 2
+updates:
+  # Root package-lock.json covers every npm workspace (apps/*, e2e).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-all:
+        patterns: ['*']

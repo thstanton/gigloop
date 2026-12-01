@@ -367,6 +367,30 @@ jobs:
           project_id: ${{ vars.NEON_PREPROD_PROJECT_ID }}
           branch: ${{ steps.neon.outputs.branch_id }}
 
+  # Dependency advisories (#1118). Runs on every PR whatever changed: a new
+  # advisory lands against an unchanged lockfile. `npm audit` reads only
+  # package-lock.json, so no `npm ci`. Deliberately NOT in ci-result's `needs`:
+  # it's a status check of its own, required only if the human adds it to the ruleset.
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Known red until Prisma 7 (#1126). The Prisma 6 CLI pulls in vulnerable
+      # deepmerge-ts and effect. It's a devDependency, but @prisma/client's
+      # optional peer on it means `npm ci --omit=dev` in the API Dockerfile ships it.
+      - name: Audit runtime dependencies (high/critical fail)
+        run: npm audit --omit=dev --audit-level=high
+      # `!cancelled()` so the full picture still reports when the step above fails.
+      - name: Audit all dependencies (informational)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: npm audit
+
   ci-result:
     name: CI
     needs: [lint, test, build]
