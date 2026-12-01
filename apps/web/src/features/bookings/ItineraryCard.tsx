@@ -4,12 +4,13 @@ import { Clock, Pencil, Plus } from 'lucide-react';
 import { Card } from '@/components/common/Card';
 import { GhostButton } from '@/components/common/GhostButton';
 import { EmptyState } from '@/components/common/EmptyState';
+import { PortalVisibility } from '@/components/common/PortalVisibility';
 import { cn } from '@/lib/utils';
 import FormatIcon from './FormatIcon';
 import { chairPackageIds, packageBand } from './bandParts';
 import type { PackageBand, PackageBandSummary } from './bandParts';
 import { LOGISTICS_FIELD_ICONS } from '@/lib/constants';
-import type { BookingBandChair, BookingBandMember, BookingLineup, BookingLogisticsEntry, BookingPackageSummary, PerformanceSet } from '@/types/api';
+import type { BookingBandChair, BookingBandMember, BookingLineup, BookingLogisticsEntry, BookingPackageSummary, PerformanceSet, PortalVisibilityVerdict } from '@/types/api';
 
 type TimelineRow =
   | { kind: 'time'; rowKey: string; label: string; time: string; notes?: string; group: string }
@@ -27,6 +28,8 @@ interface ItineraryCardProps {
   bandLineups?: BookingLineup[];
   bandChairs?: BookingBandChair[];
   bandMembers?: BookingBandMember[];
+  /** API verdict from the same BAND projection authority used by the portal. */
+  bandPortalVisibility?: PortalVisibilityVerdict;
 }
 
 /** The muted "{lineup} · {summary}" under a package label (ADR-0084 §2). Only "still to fill" is
@@ -210,6 +213,7 @@ export default function ItineraryCard({
   bandLineups = [],
   bandChairs = [],
   bandMembers = [],
+  bandPortalVisibility,
 }: ItineraryCardProps) {
   const [, setSearchParams] = useSearchParams();
   const rows = buildRows(logistics, sets, packages);
@@ -253,9 +257,19 @@ export default function ItineraryCard({
     <Card
       title="Itinerary"
       action={
-        <GhostButton variant="primary" size="xs" icon={<Pencil size={13} />} onClick={() => setSearchParams({ sheet: 'itineraryTweak' })}>
-          Edit
-        </GhostButton>
+        <div className="flex items-center gap-2">
+          {bandPortalVisibility && (
+            <PortalVisibility
+              {...bandPortalVisibility}
+              audience="BAND"
+              label="Visible on Band Portal"
+              size="compact"
+            />
+          )}
+          <GhostButton variant="primary" size="xs" icon={<Pencil size={13} />} onClick={() => setSearchParams({ sheet: 'itineraryTweak' })}>
+            Edit
+          </GhostButton>
+        </div>
       }
     >
       <div>

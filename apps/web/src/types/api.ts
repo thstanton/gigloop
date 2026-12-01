@@ -445,20 +445,25 @@ export interface BookingDetail extends Omit<BookingListItem, 'customer' | 'venue
   // Per-concern portal-visibility verdicts, computed by the single backend authority (ADR-0054).
   // A null verdict means the concern is not a live portal concern (no contract yet / music form off).
   portalVisibility: BookingPortalVisibility;
+  // Kept distinct from the client verdicts above; computed by the same BAND authority as the band
+  // portal projection. The web only renders the returned verdicts.
+  bandPortalVisibility: BookingBandPortalVisibility;
   band: BookingBand;
 }
 
+export type PortalAudience = 'CLIENT' | 'BAND';
+
 // Portal-visibility verdict (ADR-0054). The API returns a stable ReasonCode, never English —
-// the reason → copy map lives frontend-side in lib/constants.ts. The full union is defined now;
-// slice 1 (#578) only emits `until_sent`/`voided` (contract) — `not_shared`/`cancelled` arrive
-// with the leak fixes (#579).
+// the reason → copy map lives frontend-side in lib/constants.ts. The union is shared by client and
+// band surfaces; `no_players_yet` is the band-only audience gate added in #1070.
 export type PortalVisibilityReason =
   | 'until_sent'
   | 'until_published'
   | 'voided'
   | 'not_shared'
   | 'cancelled'
-  | 'other_booking';
+  | 'other_booking'
+  | 'no_players_yet';
 
 export interface PortalVisibilityVerdict {
   visible: boolean;
@@ -470,13 +475,21 @@ export interface BookingPortalVisibility {
   musicForm: PortalVisibilityVerdict | null;
 }
 
+export interface BookingBandPortalVisibility {
+  itinerary: PortalVisibilityVerdict;
+  venue: PortalVisibilityVerdict | null;
+  logistics: Record<string, PortalVisibilityVerdict>;
+}
+
 // The narrower verdict a *document* carries (#750). Mirrors the API's
 // DOCUMENT_PORTAL_VISIBILITY_REASONS (apps/api/src/portal/portal-visibility.ts): a document is
 // never draft-then-published — that gate is the booking-level music-form concern (#533) — so the
 // API can never send `until_published` on a document, and web code must not branch on it.
-// The booking-level union above deliberately stays at five members; so does
-// PORTAL_VISIBILITY_REASON_COPY in lib/constants.ts, which serves both surfaces.
-export type DocumentPortalVisibilityReason = Exclude<PortalVisibilityReason, 'until_published'>;
+// This narrower document union excludes music-form-only and band-roster-only reasons.
+export type DocumentPortalVisibilityReason = Exclude<
+  PortalVisibilityReason,
+  'until_published' | 'no_players_yet'
+>;
 
 export interface DocumentPortalVisibilityVerdict {
   visible: boolean;
@@ -1288,8 +1301,8 @@ export interface BandPortalSegment {
   order: number;
 }
 
-// A roster row (ADR-0073 §2). `memberName` is null for a vacant chair — vacant chairs cross
-// role-only. No member id, fee, or status ever appears here.
+// A roster row (ADR-0084 §3). `memberName` is null for an unfilled part or a player who has not
+// confirmed. No member id, fee, or status ever appears here.
 export interface BandPortalRosterChair {
   id: string;
   role: string;
@@ -1297,11 +1310,19 @@ export interface BandPortalRosterChair {
   callTimes: BookingChairCallTime[];
 }
 
-// One `shareWithBand` logistics entry — `key` looks up its label in `LOGISTICS_FIELD_LABELS`
-// (lib/constants.ts), which the API can't share directly (no package boundary between the apps).
+export interface BandPortalRosterLineup {
+  id: string;
+  label: string | null;
+  packageLabels: string[];
+  chairIds: string[];
+}
+
+// One band-facing logistics entry. The API projection includes labels for built-ins and custom
+// entries; `label` remains optional for compatibility with older fixtures.
 export interface BandPortalLogisticsEntry {
   key: string;
   value: string;
+  label?: string;
 }
 
 export interface BandPortalVenueAddress {
@@ -1313,23 +1334,40 @@ export interface BandPortalVenueAddress {
   country: string | null;
 }
 
+export interface BandPortalSelfPart {
+  role: string;
+  packageLabels: string[];
+}
+
 export interface BandPortalRosterView {
   bookingTitle: string | null;
   bookingDate: string;
   venueName: string | null;
   venueAddress: BandPortalVenueAddress | null;
+  venueLatitude: number | null;
+  venueLongitude: number | null;
+  venueParkingInfo: string | null;
+  venueAccessInfo: string | null;
   sets: BandPortalRunningOrderSet[];
   segments: BandPortalSegment[];
+  lineups: BandPortalRosterLineup[];
   chairs: BandPortalRosterChair[];
   logistics: BandPortalLogisticsEntry[];
 }
 
-// What the token's own member sees about themselves (ADR-0073 §2) — the only place a fee ever
-// appears. `ownChairIds` drives highlighting on `BandPortalRosterView.chairs`.
+// What the token's own member sees about themselves — persisted status is rendered as plain copy
+// and a response affordance instead of a status field. The fee is private to this scope.
 export interface BandPortalSelfView {
-  status: BookingBandMemberStatus;
+  responseMessage:
+    | 'Can you play this gig?'
+    | "You're confirmed for this gig."
+    | "You said you can't make this one.";
+  canRespond: boolean;
   sessionFee: string | null;
+  /** `ownChairIds` drives the "You" label on `BandPortalRosterView.chairs`. */
   ownChairIds: string[];
+  parts: BandPortalSelfPart[];
+  firstPlayingTime: string | null;
 }
 
 // A cancelled booking renders identity and a banner band-side, everything else suppressed

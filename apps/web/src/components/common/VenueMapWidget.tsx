@@ -34,6 +34,10 @@ export interface VenueMapWidgetProps {
   };
   /** Show venue name + contact details header. Hide on contact page where these are shown elsewhere. */
   showHeader?: boolean;
+  /** Show the address row. Defaults to true; callers may render a richer address in their own section. */
+  showAddress?: boolean;
+  /** Omit the map panel entirely when the venue has no coordinates. */
+  hideMapWhenNoCoordinates?: boolean;
   /** Card title (e.g. "Venue") — shown in the Card header above the content. */
   cardTitle?: string;
   /** Card action rendered alongside the card title (e.g. an Edit button). */
@@ -310,6 +314,8 @@ function getVenueDetails(
 export function VenueMapWidget({
   venue,
   showHeader = true,
+  showAddress = true,
+  hideMapWhenNoCoordinates = false,
   cardTitle,
   cardAction,
   travelTime,
@@ -327,6 +333,7 @@ export function VenueMapWidget({
   const venueDetails = getVenueDetails(venue);
   const travelStatus = resolveTravelTimeStatus({ isLoadingTravelTime, travelTime, travelBaseMissing });
   const mapStatus = resolveMapStatus({ hasCoords, mapFailed });
+  const showMap = hasCoords || !hideMapWhenNoCoordinates;
 
   return (
     <Card title={cardTitle} action={cardAction}>
@@ -334,7 +341,7 @@ export function VenueMapWidget({
         <div className="flex-1 space-y-4 min-w-0">
           {showHeader && <VenueHeader venue={venue} contactHref={contactHref} />}
 
-          {formattedAddress && (
+          {showAddress && formattedAddress && (
             <VenueAddress
               formattedAddress={formattedAddress}
               travelStatus={travelStatus}
@@ -357,9 +364,15 @@ export function VenueMapWidget({
           )}
         </div>
 
-        <div className={`md:w-64 h-48 rounded-md overflow-hidden flex-shrink-0 ${hasCoords ? 'bg-accent' : 'bg-surface border border-border'}`}>
-          <MapContent status={mapStatus} mapDivRef={mapDivRef} />
-        </div>
+        {showMap && (
+          <div
+            role="region"
+            aria-label={`Map of ${venue.name}`}
+            className={`md:w-64 h-48 rounded-md overflow-hidden flex-shrink-0 ${hasCoords ? 'bg-accent' : 'bg-surface border border-border'}`}
+          >
+            <MapContent status={mapStatus} mapDivRef={mapDivRef} />
+          </div>
+        )}
       </div>
     </Card>
   );

@@ -7,7 +7,12 @@ import type { BandPortalService } from './band-portal.service';
 // (ADR-0072).
 describe('BandPortalController', () => {
   let controller: BandPortalController;
-  let service: { getBandPortalData: jest.Mock; respondToInvite: jest.Mock; getCallSheetPdfBuffer: jest.Mock };
+  let service: {
+    getBandPortalData: jest.Mock;
+    respondToInvite: jest.Mock;
+    getCallSheetPdfBuffer: jest.Mock;
+    getCalendarIcs: jest.Mock;
+  };
   const originalFlag = process.env.FEATURE_BAND_MEMBERS;
 
   beforeEach(() => {
@@ -15,6 +20,7 @@ describe('BandPortalController', () => {
       getBandPortalData: jest.fn().mockResolvedValue({ cancelled: false }),
       respondToInvite: jest.fn().mockResolvedValue({ cancelled: false }),
       getCallSheetPdfBuffer: jest.fn().mockResolvedValue(Buffer.from('pdf')),
+      getCalendarIcs: jest.fn().mockResolvedValue('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'),
     };
     controller = new BandPortalController(service as unknown as BandPortalService);
   });
@@ -70,6 +76,33 @@ describe('BandPortalController', () => {
       await controller.downloadCallSheet('token', res as unknown as Parameters<BandPortalController['downloadCallSheet']>[1]);
       expect(service.getCallSheetPdfBuffer).toHaveBeenCalledWith('token');
       expect(res.end).toHaveBeenCalledWith(Buffer.from('pdf'));
+    });
+  });
+
+  describe('downloadCalendar (#1065)', () => {
+    function makeRes() {
+      return { end: jest.fn() };
+    }
+
+    it('404s without touching the service when the flag is off', async () => {
+      delete process.env.FEATURE_BAND_MEMBERS;
+      const res = makeRes();
+      await expect(
+        controller.downloadCalendar('token', res as unknown as Parameters<BandPortalController['downloadCalendar']>[1]),
+      ).rejects.toThrow(NotFoundException);
+      expect(service.getCalendarIcs).not.toHaveBeenCalled();
+      expect(res.end).not.toHaveBeenCalled();
+    });
+
+    it('streams the generated calendar directly to the response when the flag is on', async () => {
+      process.env.FEATURE_BAND_MEMBERS = 'true';
+      const res = makeRes();
+      await controller.downloadCalendar(
+        'token',
+        res as unknown as Parameters<BandPortalController['downloadCalendar']>[1],
+      );
+      expect(service.getCalendarIcs).toHaveBeenCalledWith('token');
+      expect(res.end).toHaveBeenCalledWith('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', 'utf8');
     });
   });
 });

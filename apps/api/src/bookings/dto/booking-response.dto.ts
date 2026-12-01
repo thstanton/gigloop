@@ -36,15 +36,14 @@ import { BAND_MEMBER_STATUSES, type BandMemberStatus } from '../band-member-stat
 //     optional property is a verdict's `reason`, which the resolvers omit entirely when visible.
 
 export class PortalVisibilityVerdictDto {
-  @ApiProperty({ description: 'Whether the client can currently see this concern on the portal' })
+  @ApiProperty({ description: 'Whether the relevant portal audience can currently see this concern' })
   visible: boolean;
 
   // Enum and type both derive from the one declaration in portal-visibility.ts, so Scalar can
   // never drift from what the resolvers emit (the #750 pattern). The booking surface keeps the
-  // full five-member union: `resolveContractVisibility` emits `until_sent` / `voided` /
-  // `cancelled` and `resolveMusicFormVisibility` emits `until_published`. `not_shared` is
-  // document-only today — it stays in the union because the union is the vocabulary, not a
-  // per-surface reachability list (see the note on `DocumentPortalVisibilityReason`).
+  // full union: contract/music-form gates emit lifecycle reasons; projection gates can also emit
+  // `not_shared` and the BAND-only `no_players_yet`. The union is the vocabulary, not a per-surface
+  // reachability list (see the note on `DocumentPortalVisibilityReason`).
   @ApiPropertyOptional({
     enum: [...PORTAL_VISIBILITY_REASONS],
     description: 'When hidden, the portal gate holding this concern back; absent when visible.',
@@ -70,6 +69,29 @@ export class BookingPortalVisibilityDto {
     description: 'Music-form concern; null when the music form is switched off for this booking.',
   })
   musicForm: PortalVisibilityVerdictDto | null;
+}
+
+// Kept separate from the existing client-portal verdict map: audience is part of the authority,
+// and the frontend renders these band verdicts as a distinct axis, never a merged badge.
+export class BookingBandPortalVisibilityDto {
+  @ApiProperty({
+    type: PortalVisibilityVerdictDto,
+    description: 'Itinerary visibility to players, including the no-players gate.',
+  })
+  itinerary: PortalVisibilityVerdictDto;
+
+  @ApiProperty({
+    type: PortalVisibilityVerdictDto,
+    nullable: true,
+    description: 'Venue visibility to players; null when there is no venue concern.',
+  })
+  venue: PortalVisibilityVerdictDto | null;
+
+  @ApiProperty({
+    type: Object,
+    description: 'Per-logistics-row BAND visibility verdicts, keyed by logistics field name.',
+  })
+  logistics: Record<string, PortalVisibilityVerdictDto>;
 }
 
 // The booking's most recent contract, normalised by `BookingsService.normaliseContract` (dates to
@@ -349,6 +371,12 @@ export class BookingResponseDto {
     description: 'Per-concern portal-visibility verdicts (ADR-0054).',
   })
   portalVisibility: BookingPortalVisibilityDto;
+
+  @ApiProperty({
+    type: BookingBandPortalVisibilityDto,
+    description: 'Band-portal visibility verdicts for the booking-day surfaces (ADR-0084 / #1070).',
+  })
+  bandPortalVisibility: BookingBandPortalVisibilityDto;
 
   @ApiProperty({
     type: BookingBandDto,

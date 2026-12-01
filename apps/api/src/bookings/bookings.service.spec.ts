@@ -240,6 +240,11 @@ function withNoContractOrMusicForm<T extends object>(raw: T) {
     hasMusicFormResponse: false,
     activeContract: null,
     portalVisibility: { contract: null, musicForm: null },
+    bandPortalVisibility: {
+      itinerary: { visible: false, reason: 'no_players_yet' },
+      venue: null,
+      logistics: {},
+    },
     band: { lineups: [], chairs: [], members: [] },
   };
 }
@@ -421,6 +426,70 @@ describe('BookingsService', () => {
       });
       const result = await service.findOne('u1', 'b1');
       expect(result.portalVisibility.musicForm).toEqual({ visible: false, reason: 'until_published' });
+    });
+
+    it('returns band visibility verdicts for each surface, withholding them when only the organiser is present (#1070)', async () => {
+      repo.findOne.mockResolvedValue({
+        ...booking,
+        venue: { id: 'v1' },
+        logistics: {
+          dressCode: { value: 'Black tie' },
+          outfits: { value: 'Black suits' },
+        },
+        sets: [],
+        packages: [],
+        lineups: [],
+        bandChairs: [],
+        bandMembers: [{ isSelf: true }],
+        musicFormConfig: null,
+        musicFormResponse: null,
+        contracts: [],
+      });
+
+      const result = await service.findOne('u1', 'b1');
+
+      expect(result.bandPortalVisibility).toEqual({
+        itinerary: { visible: false, reason: 'no_players_yet' },
+        venue: { visible: false, reason: 'no_players_yet' },
+        logistics: {
+          dressCode: { visible: false, reason: 'no_players_yet' },
+          outfits: { visible: false, reason: 'no_players_yet' },
+        },
+      });
+    });
+
+    it('uses the BAND portal projection as the source of detail-row verdicts (#1070)', async () => {
+      repo.findOne.mockResolvedValue({
+        ...booking,
+        venue: { id: 'v1' },
+        logistics: {
+          dressCode: { value: 'Black tie' },
+          outfits: { value: 'Black suits' },
+          customField1: { label: 'Access code', value: '1234', shareWithBand: true },
+          customField2: { label: 'Private note', value: 'Not for players', shareWithBand: false },
+        },
+        sets: [],
+        packages: [],
+        lineups: [],
+        bandChairs: [],
+        bandMembers: [{ isSelf: true }, { isSelf: false }],
+        musicFormConfig: null,
+        musicFormResponse: null,
+        contracts: [],
+      });
+
+      const result = await service.findOne('u1', 'b1');
+
+      expect(result.bandPortalVisibility).toEqual({
+        itinerary: { visible: true },
+        venue: { visible: true },
+        logistics: {
+          dressCode: { visible: false, reason: 'not_shared' },
+          outfits: { visible: true },
+          customField1: { visible: true },
+          customField2: { visible: false, reason: 'not_shared' },
+        },
+      });
     });
   });
 

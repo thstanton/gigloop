@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { apiGet, apiPatch } from '@/lib/api';
@@ -344,6 +345,7 @@ export function CustomFieldsList({
             key={cf.key}
             field={cf}
             onChange={(patch) => onUpdate(cf.key, patch)}
+            onShareWithBandChange={(shareWithBand) => onUpdate(cf.key, { shareWithBand })}
             onDone={() => onUpdate(cf.key, { isEditing: false })}
             onRemove={() => onRemove(cf.key)}
           />
@@ -351,6 +353,7 @@ export function CustomFieldsList({
           <CustomFieldCompactRow
             key={cf.key}
             field={cf}
+            onShareWithBandChange={(shareWithBand) => onUpdate(cf.key, { shareWithBand })}
             onEdit={() => onUpdate(cf.key, { isEditing: true })}
             onRemove={() => onRemove(cf.key)}
           />
@@ -366,10 +369,12 @@ export function CustomFieldsList({
 
 function CustomFieldCompactRow({
   field,
+  onShareWithBandChange,
   onEdit,
   onRemove,
 }: {
   field: CustomFieldLocal;
+  onShareWithBandChange: (shareWithBand: boolean) => void;
   onEdit: () => void;
   onRemove: () => void;
 }) {
@@ -382,6 +387,10 @@ function CustomFieldCompactRow({
       <div className="flex-1 min-w-0">
         <p className="text-xs text-muted truncate">{field.label || 'Untitled field'}</p>
         <p className="text-sm truncate">{field.value || '—'}</p>
+        <CustomFieldShareSwitch
+          checked={field.shareWithBand}
+          onCheckedChange={onShareWithBandChange}
+        />
       </div>
       <button
         type="button"
@@ -406,11 +415,13 @@ function CustomFieldCompactRow({
 function CustomFieldEditRow({
   field,
   onChange,
+  onShareWithBandChange,
   onDone,
   onRemove,
 }: {
   field: CustomFieldLocal;
   onChange: (patch: Partial<CustomFieldLocal>) => void;
+  onShareWithBandChange: (shareWithBand: boolean) => void;
   onDone: () => void;
   onRemove: () => void;
 }) {
@@ -436,6 +447,10 @@ function CustomFieldEditRow({
         value={field.value}
         onChange={(e) => onChange({ value: e.target.value })}
       />
+      <CustomFieldShareSwitch
+        checked={field.shareWithBand}
+        onCheckedChange={onShareWithBandChange}
+      />
       <div className="flex items-center justify-between pt-1">
         <button
           type="button"
@@ -449,6 +464,25 @@ function CustomFieldEditRow({
           Done
         </Button>
       </div>
+    </div>
+  );
+}
+
+function CustomFieldShareSwitch({
+  checked,
+  onCheckedChange,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 pt-2">
+      <span className="text-sm text-muted">Share with band</span>
+      <Switch
+        aria-label="Share with band"
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
     </div>
   );
 }

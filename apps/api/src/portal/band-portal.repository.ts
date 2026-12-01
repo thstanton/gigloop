@@ -11,23 +11,26 @@ const RESPONDABLE_STATUSES = BAND_MEMBER_STATUSES.filter(canRespondToBandInvite)
 // The band portal's own narrow selects (#891, ADR-0073) — deliberately NOT `bandChairSelect` /
 // `bandMemberSelect` / `NESTED_CONTACT_SELECT` from bookings.repository.ts / booking.includes.ts.
 // Those serve the *organiser* read path and carry fields the band must never see (a chair's
-// `memberId`, every member's `sessionFee`/`status`/`bandPortalToken`, a venue's `parkingInfo`).
-// Narrowing at the query — not trusting the mapper alone to drop them — is defence in depth
-// alongside band-portal-fields.ts's field-by-field mapper.
+// `memberId`, every member's `sessionFee`/`bandPortalToken`, a venue's `parkingInfo`). Roster member
+// status is the ADR-0084 name-filter input only; the mapper never returns it. Narrowing at the query
+// is defence in depth alongside band-portal-fields.ts's field-by-field mapper.
 
-// The token's own member row — the ONLY query in this module allowed to select `sessionFee` or
-// `status`, and only for the one row matching the token. `removedAt: null` makes an unknown or
-// removed token's link 404 identically (ADR-0072 §5): the service treats both as "not found".
+// The token's own member row — the only query in this module allowed to select `sessionFee`.
+// `contactId` is used only to build the stable calendar UID and never reaches the portal projection.
+// `status` is also read on roster members below, but only as an internal name-filter input; neither
+// roster status nor another member's fee/token crosses the projection. `removedAt: null` makes an
+// unknown or removed token's link 404 identically (ADR-0072 §5): the service treats both as "not found".
 export const bandPortalMemberSelect = {
   id: true,
   bookingId: true,
+  contactId: true,
   status: true,
   sessionFee: true,
 } as const;
 
-// Name and structured address only — never `parkingInfo`/`accessInfo`/`notes`/`equipmentAvailable`,
-// which are organiser-curated CRM fields the leader shares via `shareWithBand` logistics instead
-// (ADR-0073 §2).
+// The explicitly declared venue fields that cross to the band — name/address, coordinates and
+// parking/access instructions. Other venue CRM fields (email, phone, equipmentAvailable and notes)
+// remain private (ADR-0073 §2).
 // Exported (#893): the call-sheet PDF builder (`documents.service.ts`) fetches its own
 // userId-scoped booking read and reuses these same selects rather than re-declaring them, so the
 // two consumers of `BAND_PORTAL_FIELDS` (the portal and the call sheet) can never drift on *input*
@@ -40,22 +43,27 @@ export const bandPortalVenueSelect = {
   county: true,
   postcode: true,
   country: true,
+  latitude: true,
+  longitude: true,
+  parkingInfo: true,
+  accessInfo: true,
 } as const;
 
-// One seat, with just enough to build a roster row and derive its call times (ADR-0072 §2,
-// ADR-0081 §3). No `sessionFee`, no `status`, no `bandPortalToken` — those live only on
-// `bandPortalMemberSelect`, fetched by token. `memberId` is selected for `ownChairIds` matching in
-// the mapper but is never itself part of a `BandPortalRosterChair` (band-portal-fields.ts).
+// One seat, with just enough to build a roster row, derive its call times and suppress unconfirmed
+// names (ADR-0084 §3). Status is a private mapper input only. No `sessionFee` or `bandPortalToken`
+// is selected for roster members. `memberId` is selected for `ownChairIds` matching in the mapper
+// but is never itself part of a `BandPortalRosterChair` (band-portal-fields.ts).
 export const bandPortalChairSelect = {
   id: true,
   role: true,
   lineupId: true,
   memberId: true,
-  member: { select: { contact: { select: { name: true } } } },
+  member: { select: { status: true, contact: { select: { name: true } } } },
 } as const;
 
 export const bandPortalLineupSelect = {
   id: true,
+  label: true,
   packages: { select: { packageId: true } },
 } as const;
 
@@ -114,6 +122,7 @@ export class BandPortalRepository {
           select: bandPortalChairSelect,
           orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
         },
+        bandMembers: { where: { removedAt: null }, select: { isSelf: true } },
       },
     });
   }

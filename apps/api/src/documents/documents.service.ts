@@ -22,6 +22,7 @@ import {
 import { buildRosterView } from '../portal/band-portal-fields';
 import { bandPortalVenueSelect, bandPortalChairSelect, bandPortalLineupSelect } from '../portal/band-portal.repository';
 import { setSelect, packageSelect } from '../bookings/bookings.repository';
+import type { BandMemberStatus } from '../bookings/band-member-status';
 
 // Resolve pdfmake relative to this file so font paths work correctly
 // regardless of where the process was started from.
@@ -50,6 +51,13 @@ pdfmake.addFonts({
     italics: join(customFontsDir, 'Commissioner-Regular.ttf'),
     bolditalics: join(customFontsDir, 'Commissioner-Medium.ttf'),
   },
+  // Official Google Fonts asset; SIL OFL 1.1 license is bundled alongside the font file.
+  MajorMonoDisplay: {
+    normal: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    bold: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    italics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+    bolditalics: join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
+  },
 });
 pdfmake.setLocalAccessPolicy(() => true);
 pdfmake.setUrlAccessPolicy(() => true);
@@ -61,6 +69,7 @@ const requiredFonts = [
   join(customFontsDir, 'Commissioner-Medium.ttf'),
   join(customFontsDir, 'PlayfairDisplay-Medium.ttf'),
   join(customFontsDir, 'PlayfairDisplay-SemiBold.ttf'),
+  join(customFontsDir, 'MajorMonoDisplay-Regular.ttf'),
 ];
 for (const font of requiredFonts) {
   if (!existsSync(font)) {
@@ -483,36 +492,44 @@ export class DocumentsService {
 
   // Fetched with the same narrow selects the band portal itself uses (`band-portal.repository.ts`)
   // and mapped through `buildRosterView` — the same field wall (`BAND_PORTAL_FIELDS`) — so the call
-  // sheet and the portal cannot drift apart (ADR-0073 §1). `logistics: null` is deliberate: the
-  // call sheet renders only the roster/call-time facts an on-the-day sheet needs, not the
-  // `shareWithBand` logistics block the portal shows separately.
+  // sheet and the portal cannot drift apart (ADR-0084 §4). The complete projection is passed through
+  // unchanged; the PDF layout separates the generic time anchors from the remaining "On the day"
+  // rows using the same projected entries.
   private async buildCallSheetPdfData(userId: string, bookingId: string): Promise<CallSheetPdfData> {
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, userId },
       select: {
         title: true,
         date: true,
+        logistics: true,
         venue: { select: bandPortalVenueSelect },
         sets: { select: setSelect, orderBy: { order: 'asc' } },
         packages: { select: packageSelect, orderBy: { order: 'asc' } },
         lineups: { select: bandPortalLineupSelect, orderBy: { createdAt: 'asc' } },
         bandChairs: { select: bandPortalChairSelect, orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] },
+        bandMembers: { where: { removedAt: null }, select: { isSelf: true } },
       },
     });
     if (!booking) throw new NotFoundException('Booking not found');
 
     const roster = buildRosterView({
-      booking: { title: booking.title, date: booking.date, logistics: null },
+      hasBandPlayers: booking.bandMembers.some((bandMember) => !bandMember.isSelf),
+      booking: { title: booking.title, date: booking.date, logistics: booking.logistics },
       venue: booking.venue,
       sets: booking.sets,
       packages: booking.packages,
-      lineups: booking.lineups.map((lineup) => ({ id: lineup.id, packageIds: lineup.packages.map((p) => p.packageId) })),
+      lineups: booking.lineups.map((lineup) => ({
+        id: lineup.id,
+        label: lineup.label,
+        packageIds: lineup.packages.map((p) => p.packageId),
+      })),
       chairs: booking.bandChairs.map((chair) => ({
         id: chair.id,
         role: chair.role,
         lineupId: chair.lineupId,
         memberId: chair.memberId,
         memberName: chair.member?.contact.name ?? null,
+        memberStatus: chair.member ? (chair.member.status as BandMemberStatus) : null,
       })),
     });
 
@@ -533,8 +550,13 @@ export class DocumentsService {
       bookingDate: roster.bookingDate,
       venueName: roster.venueName,
       venueAddress: roster.venueAddress,
+      venueParkingInfo: roster.venueParkingInfo,
+      venueAccessInfo: roster.venueAccessInfo,
       segments: roster.segments,
+      sets: roster.sets,
+      lineups: roster.lineups,
       chairs: roster.chairs,
+      logistics: roster.logistics,
       generatedAt: this.formatGeneratedAt(new Date()),
     };
   }

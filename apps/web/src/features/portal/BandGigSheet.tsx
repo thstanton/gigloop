@@ -1,17 +1,26 @@
-import { CalendarDays, MapPin, Music, AlertTriangle, Mail, Phone, Download } from 'lucide-react';
+import { CalendarDays, MapPin, AlertTriangle, Mail, Phone, Download } from 'lucide-react';
 import { PortalLayout } from '../../layouts/PortalLayout';
 import { usePortalTheme } from './usePortalTheme';
 import { BandResponseBar, type BandResponseValue } from './BandResponseBar';
 import { PreviewBanner } from '../../pages/portal/PreviewBanner';
+import { lineupSizeName } from '../bookings/bandParts';
+import { VenueMapWidget } from '@/components/common/VenueMapWidget';
 import { Card } from '@/components/common/Card';
 import { LabelValue } from '@/components/common/LabelValue';
-import { Badge } from '@/components/ui/badge';
-import { PACKAGE_ICON_MAP, LOGISTICS_FIELD_LABELS } from '@/lib/constants';
-import { getBandCallSheetUrl } from '@/lib/portalApi';
-import type { BandPortalData, BandPortalRosterChair, BandPortalRosterView, BandPortalSelfView } from '@/types/api';
+import { SubLabel } from '@/components/common/SubLabel';
+import { Button } from '@/components/ui/button';
+import { LOGISTICS_FIELD_LABELS } from '@/lib/constants';
+import { getBandCalendarUrl, getBandCallSheetUrl } from '@/lib/portalApi';
+import type {
+  BandPortalData,
+  BandPortalRosterChair,
+  BandPortalRosterLineup,
+  BandPortalRosterView,
+  BandPortalSelfView,
+} from '@/types/api';
 
-function logisticsLabel(key: string): string {
-  return (LOGISTICS_FIELD_LABELS as Record<string, string>)[key] ?? key;
+function logisticsLabel(entry: BandPortalRosterView['logistics'][number]): string {
+  return entry.label ?? (LOGISTICS_FIELD_LABELS as Record<string, string>)[entry.key] ?? entry.key;
 }
 
 function formatDate(iso: string): string {
@@ -30,29 +39,110 @@ function formatVenueAddress(address: BandPortalRosterView['venueAddress']): stri
     .join(', ');
 }
 
+const TIMELINE_ANCHORS = [
+  { key: 'arrivalTime', label: 'Arrive', priority: 0 },
+  { key: 'soundCheckTime', label: 'Soundcheck', priority: 2 },
+  { key: 'finishTime', label: 'Finish', priority: 3 },
+] as const;
+
+function timeInMinutes(time: string | null): number | null {
+  if (!time) return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function joinWithAnd(values: string[]): string {
+  const unique = [...new Set(values.filter(Boolean))];
+  if (unique.length <= 1) return unique[0] ?? '';
+  if (unique.length === 2) return `${unique[0]} and ${unique[1]}`;
+  return `${unique.slice(0, -1).join(', ')} and ${unique[unique.length - 1]}`;
+}
+
+function formatFee(fee: string): string {
+  const amount = Number(fee);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(amount)
+    : fee;
+}
+
 // GigIdentity and the cancelled banner sit directly on the branded PortalLayout background (not
 // inside a Card), so — unlike the body sections below — they need `usePortalTheme`'s text classes
 // rather than the admin app's light-mode `text-foreground`/`text-muted`, which would render
 // dark-on-dark under a BOLD theme's `#2a2a2a` shell.
-function GigIdentity({ roster, theme }: { roster: BandPortalRosterView; theme: ReturnType<typeof usePortalTheme> }) {
-  const addressLine = formatVenueAddress(roster.venueAddress);
+function GigIdentity({
+  branding,
+  roster,
+  theme,
+}: {
+  roster: BandPortalRosterView;
+  branding: BandPortalData['branding'];
+  theme: ReturnType<typeof usePortalTheme>;
+}) {
   return (
     <div className="mb-6 space-y-2">
+      <p className={`text-base ${theme.mutedText}`}>{branding.businessName} invites you to play</p>
       <h1 className={`text-xl font-semibold ${theme.primaryText}`}>{roster.bookingTitle ?? 'Gig details'}</h1>
       <p className={`flex items-center gap-2 text-base ${theme.mutedText}`}>
         <CalendarDays className="h-4 w-4 flex-shrink-0" />
         {formatDate(roster.bookingDate)}
       </p>
-      {roster.venueName && (
-        <p className={`flex items-start gap-2 text-base ${theme.mutedText}`}>
-          <MapPin className="h-4 w-4 flex-shrink-0 mt-0.5" />
-          <span>
-            {roster.venueName}
-            {addressLine && <span className="block text-base">{addressLine}</span>}
-          </span>
-        </p>
-      )}
     </div>
+  );
+}
+
+function mapsSearchUrl(roster: BandPortalRosterView): string | null {
+  const hasCoordinates = roster.venueLatitude !== null && roster.venueLongitude !== null;
+  const query = hasCoordinates
+    ? `${roster.venueLatitude},${roster.venueLongitude}`
+    : formatVenueAddress(roster.venueAddress);
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+}
+
+function Where({ roster }: { roster: BandPortalRosterView }) {
+  if (!roster.venueName && !roster.venueAddress && !roster.venueParkingInfo && !roster.venueAccessInfo) return null;
+
+  const mapsUrl = mapsSearchUrl(roster);
+  const addressLine = formatVenueAddress(roster.venueAddress);
+  const hasCoordinates = roster.venueLatitude !== null && roster.venueLongitude !== null;
+  const hasMapOrDetails = hasCoordinates || Boolean(roster.venueParkingInfo || roster.venueAccessInfo);
+  return (
+    <section className="mb-4 space-y-3">
+      <div>
+        <SubLabel>Where</SubLabel>
+        {roster.venueName && <p className="mt-1 text-base font-semibold text-foreground">{roster.venueName}</p>}
+        {addressLine && <p className="mt-0.5 text-base text-muted">{addressLine}</p>}
+      </div>
+      {hasMapOrDetails && (
+        <VenueMapWidget
+          venue={{
+            name: roster.venueName ?? '',
+            email: null,
+            phone: null,
+            addressLine1: roster.venueAddress?.line1 ?? null,
+            addressLine2: roster.venueAddress?.line2 ?? null,
+            city: roster.venueAddress?.city ?? null,
+            postcode: roster.venueAddress?.postcode ?? null,
+            latitude: roster.venueLatitude,
+            longitude: roster.venueLongitude,
+            parkingInfo: roster.venueParkingInfo,
+            accessInfo: roster.venueAccessInfo,
+            equipmentAvailable: null,
+          }}
+          showHeader={false}
+          showAddress={false}
+          hideMapWhenNoCoordinates
+        />
+      )}
+      {mapsUrl && (
+        <Button asChild className="w-full">
+          <a href={mapsUrl} target="_blank" rel="noopener noreferrer">
+            <MapPin aria-hidden="true" />
+            Open in Maps
+          </a>
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -64,71 +154,106 @@ function CallSheetLink({ token, theme }: { token: string; theme: ReturnType<type
       href={getBandCallSheetUrl(token)}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center gap-2 text-base font-medium ${theme.primaryText} mb-6`}
+      className={`inline-flex items-center gap-2 text-base font-medium ${theme.primaryText}`}
     >
       <Download className="h-4 w-4" />
-      Download call sheet
+      Call sheet
     </a>
   );
 }
 
-function SetRow({ set, indented }: { set: BandPortalRosterView['sets'][number]; indented: boolean }) {
+function CalendarDownloadLink({ token, theme }: { token: string; theme: ReturnType<typeof usePortalTheme> }) {
   return (
-    <div className={`flex items-center justify-between py-1.5 text-base ${indented ? 'pl-6' : 'px-4 py-3'}`}>
-      <span className="text-foreground">{set.label ?? `Set ${set.order + 1}`}</span>
-      {set.startTime && <span className="text-muted">{set.startTime}</span>}
-    </div>
+    <a
+      href={getBandCalendarUrl(token)}
+      className={`inline-flex items-center gap-2 text-base font-medium ${theme.primaryText}`}
+    >
+      <CalendarDays className="h-4 w-4" />
+      Add to calendar
+    </a>
   );
 }
 
 function RunningOrder({ roster }: { roster: BandPortalRosterView }) {
-  if (roster.sets.length === 0) return null;
-  const bySegment = new Map<string | null, BandPortalRosterView['sets']>();
-  for (const set of roster.sets) {
-    const key = set.packageId;
-    if (!bySegment.has(key)) bySegment.set(key, []);
-    bySegment.get(key)!.push(set);
-  }
+  const setItems = roster.sets.map((set) => ({
+    type: 'set' as const,
+    set,
+    packageLabel: roster.segments.find((segment) => segment.id === set.packageId)?.label ?? null,
+    minutes: timeInMinutes(set.startTime),
+    priority: 1,
+  }));
+  const anchorItems = TIMELINE_ANCHORS.flatMap((anchor) => {
+    const value = roster.logistics.find((entry) => entry.key === anchor.key)?.value;
+    return value
+      ? [
+          {
+            type: 'anchor' as const,
+            key: anchor.key,
+            label: anchor.label,
+            value,
+            minutes: timeInMinutes(value),
+            priority: anchor.priority,
+          },
+        ]
+      : [];
+  });
+  const items = [...setItems, ...anchorItems].sort((a, b) => {
+    if (a.minutes !== null && b.minutes !== null) return a.minutes - b.minutes || a.priority - b.priority;
+    if (a.minutes !== null) return -1;
+    if (b.minutes !== null) return 1;
+    return a.priority - b.priority;
+  });
+
+  if (items.length === 0) return null;
 
   return (
     <Card title="Running order" className="mb-4">
       <div className="divide-y divide-border -mx-4">
-        {roster.segments.map((segment) => {
-          const sets = bySegment.get(segment.id) ?? [];
-          if (sets.length === 0) return null;
-          const Icon = PACKAGE_ICON_MAP[segment.icon] ?? Music;
+        {items.map((item, index) => {
+          if (item.type === 'anchor') {
+            return (
+              <div key={`anchor-${item.key}`} className="flex items-center justify-between px-4 py-3 text-base">
+                <span className="text-foreground">{item.label}</span>
+                <span className="text-muted">{item.value}</span>
+              </div>
+            );
+          }
+          const previous = items[index - 1];
+          const startsPackageRun =
+            item.packageLabel !== null &&
+            (previous?.type !== 'set' || previous.set.packageId !== item.set.packageId);
           return (
-            <div key={segment.id} className="px-4 py-3">
-              <p className="flex items-center gap-2 text-base font-medium text-foreground mb-1">
-                <Icon size={14} className="text-muted flex-shrink-0" />
-                {segment.label}
-              </p>
-              {sets.map((set) => (
-                <SetRow key={set.order} set={set} indented />
-              ))}
+            <div key={`set-${item.set.order}`} className="px-4 py-3">
+              {startsPackageRun && (
+                <p className="text-base font-medium text-foreground mb-1">{item.packageLabel}</p>
+              )}
+              <div className="flex items-center justify-between text-base">
+                <span className="text-foreground">{item.set.label ?? `Set ${item.set.order + 1}`}</span>
+                {item.set.startTime && <span className="text-muted">{item.set.startTime}</span>}
+              </div>
             </div>
           );
         })}
-        {(bySegment.get(null) ?? []).map((set) => (
-          <SetRow key={set.order} set={set} indented={false} />
-        ))}
       </div>
     </Card>
   );
 }
 
 function ChairRow({ chair, isOwn }: { chair: BandPortalRosterChair; isOwn: boolean }) {
+  const isTbc = !isOwn && !chair.memberName;
+  const displayName = isOwn ? 'You' : chair.memberName || 'tbc';
+
   return (
     <div
       className={`flex items-start justify-between gap-4 px-4 py-3 ${isOwn ? 'bg-primary/5' : ''}`}
       data-testid={isOwn ? 'own-chair-row' : undefined}
     >
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <Badge variant="outline">{chair.role}</Badge>
-          {isOwn && <Badge>You</Badge>}
-        </div>
-        <p className="mt-1 text-base text-foreground">{chair.memberName ?? 'Vacant'}</p>
+        <p className="text-base">
+          <span className="text-muted">{chair.role}</span>
+          <span className="text-muted"> · </span>
+          <span className={isTbc ? 'italic text-muted' : 'text-foreground'}>{displayName}</span>
+        </p>
       </div>
       {chair.callTimes.length > 0 && (
         <div className="text-right text-base text-muted flex-shrink-0">
@@ -143,34 +268,102 @@ function ChairRow({ chair, isOwn }: { chair: BandPortalRosterChair; isOwn: boole
 
 function Roster({ roster, self }: { roster: BandPortalRosterView; self: BandPortalSelfView }) {
   if (roster.chairs.length === 0) return null;
+  const chairById = new Map(roster.chairs.map((chair) => [chair.id, chair] as const));
   return (
-    <Card title="Band" className="mb-4">
+    <Card title="Who's playing" className="mb-4">
+      {roster.lineups.map((lineup) => (
+        <RosterLineup
+          key={lineup.id}
+          lineup={lineup}
+          chairById={chairById}
+          ownChairIds={self.ownChairIds}
+        />
+      ))}
+      <p className="mt-3 text-base italic text-muted">Names appear once each player has confirmed.</p>
+    </Card>
+  );
+}
+
+function RosterLineup({
+  lineup,
+  chairById,
+  ownChairIds,
+}: {
+  lineup: BandPortalRosterLineup;
+  chairById: Map<string, BandPortalRosterChair>;
+  ownChairIds: string[];
+}) {
+  const chairs = lineup.chairIds
+    .map((chairId) => chairById.get(chairId))
+    .filter((chair): chair is BandPortalRosterChair => chair !== undefined);
+  if (chairs.length === 0) return null;
+
+  const packageHeading = lineup.packageLabels.length > 0 ? lineup.packageLabels.join(' & ') : 'The gig';
+  const name = lineup.label ?? lineupSizeName(chairs.length);
+
+  return (
+    <section className="mb-3 last:mb-0">
+      <h3 className="mb-1 px-4 text-base font-medium text-foreground">
+        {packageHeading} · {name}
+      </h3>
       <div className="divide-y divide-border -mx-4">
-        {roster.chairs.map((chair) => (
-          <ChairRow key={chair.id} chair={chair} isOwn={self.ownChairIds.includes(chair.id)} />
+        {chairs.map((chair) => (
+          <ChairRow key={chair.id} chair={chair} isOwn={ownChairIds.includes(chair.id)} />
         ))}
+      </div>
+    </section>
+  );
+}
+
+function SelfPanel({
+  roster,
+  self,
+  token,
+  theme,
+}: {
+  roster: BandPortalRosterView;
+  self: BandPortalSelfView;
+  token: string;
+  theme: ReturnType<typeof usePortalTheme>;
+}) {
+  if (self.parts.length === 0) return null;
+  const roles = joinWithAnd(self.parts.map((part) => part.role));
+  const packageLabels = joinWithAnd(self.parts.flatMap((part) => part.packageLabels));
+  const packages = packageLabels || (roster.segments.length === 0 ? 'The gig' : '');
+  const finish = roster.logistics.find((entry) => entry.key === 'finishTime')?.value;
+  const timing = [
+    self.firstPlayingTime ? `First playing at ${self.firstPlayingTime}` : null,
+    finish ? `finish ${finish}` : null,
+  ].filter((value): value is string => value !== null);
+
+  return (
+    <Card className="border-primary mb-4">
+      <div className="space-y-3">
+        <p className="text-base font-semibold text-foreground">You're down to play</p>
+        <p className="text-base text-foreground">
+          {roles}
+          {packages ? ` — ${packages}` : ''}
+        </p>
+        {timing.length > 0 && <p className="text-base text-muted">{timing.join(' · ')}</p>}
+        {self.sessionFee !== null && (
+          <p className="text-base text-foreground">Your fee: £{formatFee(self.sessionFee)}</p>
+        )}
+        <CallSheetLink token={token} theme={theme} />
+        <CalendarDownloadLink token={token} theme={theme} />
       </div>
     </Card>
   );
 }
 
-function YourDetails({ self }: { self: BandPortalSelfView }) {
-  return (
-    <Card title="Your details" className="mb-4">
-      <LabelValue label="Status">
-        <Badge variant="outline">{self.status}</Badge>
-      </LabelValue>
-      {self.sessionFee != null && <LabelValue label="Your fee">£{self.sessionFee}</LabelValue>}
-    </Card>
-  );
-}
-
 function Logistics({ roster }: { roster: BandPortalRosterView }) {
-  if (roster.logistics.length === 0) return null;
+  const details = roster.logistics.filter(
+    (entry) => !TIMELINE_ANCHORS.some((anchor) => anchor.key === entry.key),
+  );
+  if (details.length === 0) return null;
   return (
     <Card title="On the day" className="mb-4">
-      {roster.logistics.map((entry) => (
-        <LabelValue key={entry.key} label={logisticsLabel(entry.key)}>
+      {details.map((entry) => (
+        <LabelValue key={entry.key} label={logisticsLabel(entry)}>
           {entry.value}
         </LabelValue>
       ))}
@@ -212,9 +405,9 @@ function CancelledBanner({ theme }: { theme: ReturnType<typeof usePortalTheme> }
   );
 }
 
-// The dep's own name never appears directly on `self` (ADR-0073 §2 keeps `self` to status/fee/
-// ownChairIds) — it's read back off the roster row(s) `ownChairIds` points at, the same source the
-// "You" highlighting already uses. Only used for the admin preview banner's "this is what X sees".
+// The dep's own name never appears directly on `self`; it's read back off a confirmed roster row
+// referenced by `ownChairIds`, the same source the "You" label uses. If the viewer has not confirmed,
+// the name is withheld and the admin preview uses its generic "your player" fallback.
 function ownMemberName(roster: BandPortalRosterView, self: BandPortalSelfView): string {
   const ownChair = roster.chairs.find((chair) => self.ownChairIds.includes(chair.id));
   return ownChair?.memberName ?? '';
@@ -243,14 +436,17 @@ export function BandGigSheet({
 }: BandGigSheetProps) {
   // Keeps the hero/greeting text consistent with the client portal's own brand-driven palette
   // (ADR-0073's "do not fork the client portal's shell"); the body Cards below deliberately use the
-  // app's standard Card/Badge/LabelValue primitives instead — a gig sheet reads as a working
+  // app's standard Card/LabelValue primitives instead — a gig sheet reads as a working
   // document, not a marketing surface.
   const theme = usePortalTheme(data.branding.portalTheme);
 
   return (
     <>
       {isPreview && !data.cancelled && (
-        <PreviewBanner customerName={ownMemberName(data.roster, data.self)} backHref={previewFrom} />
+        <PreviewBanner
+          customerName={ownMemberName(data.roster, data.self) || 'your player'}
+          backHref={previewFrom}
+        />
       )}
       <PortalLayout profile={data.branding} wide>
         {data.cancelled ? (
@@ -260,9 +456,9 @@ export function BandGigSheet({
             {/* pb-24 reserves room for the fixed response bar below, so it never covers the last card. */}
             <div className="md:grid md:grid-cols-[1fr_280px] md:gap-8 md:items-start pb-24">
               <div>
-                <GigIdentity roster={data.roster} theme={theme} />
-                <CallSheetLink token={token} theme={theme} />
-                <YourDetails self={data.self} />
+                <GigIdentity roster={data.roster} branding={data.branding} theme={theme} />
+                <Where roster={data.roster} />
+                <SelfPanel roster={data.roster} self={data.self} token={token} theme={theme} />
                 <RunningOrder roster={data.roster} />
                 <Roster roster={data.roster} self={data.self} />
                 <Logistics roster={data.roster} />
@@ -272,7 +468,8 @@ export function BandGigSheet({
               </div>
             </div>
             <BandResponseBar
-              status={data.self.status}
+              responseMessage={data.self.responseMessage}
+              canRespond={data.self.canRespond}
               onConfirm={onConfirm}
               onDecline={onDecline}
               pendingResponse={pendingResponse}

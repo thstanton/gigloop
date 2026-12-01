@@ -456,11 +456,9 @@ export interface LogisticsFieldRow {
   icon: string;
   group: 'anchor' | 'detail';
   control: 'input' | 'select' | 'textarea';
-  /** Whether this FIELD TYPE is, by domain default, relevant to the band (ADR-0072 §4/§6) — a
-   *  table-level classification, distinct from `BookingLogisticsEntry.shareWithBand` (a per-entry,
-   *  organiser-toggled flag on the live value, currently always `false` with no UI to set it — see
-   *  `DetailsFields.entryFromBooking`). #880 is what reconciles the two, building
-   *  `BAND_PORTAL_FIELDS` from this column. No badge is ever shown for either (ADR-0073 §7). */
+  /** Whether this built-in field type is fixed as band-facing by domain default (ADR-0072 §4/§6).
+   *  Custom logistics entries use their own `BookingLogisticsEntry.shareWithBand` flag instead.
+   *  No sharing badge is shown (ADR-0073 §7). */
   shareWithBand: boolean;
   /** Present (true) only on a field gated behind Band members v1 (#888) — absent means always on,
    *  flag or no flag. */
@@ -524,8 +522,7 @@ export const LOGISTICS_SYSTEM_KEYS: readonly string[] = LOGISTICS_FIELDS.map((ro
 
 export const LOGISTICS_FIELD_LABELS = column(LOGISTICS_FIELDS, 'label');
 
-/** Whether a system field is, by domain default, relevant to the band (#888). Not yet consumed —
- *  #880 reads this to build BAND_PORTAL_FIELDS. */
+/** Whether a system field is fixed as band-facing by domain default (#888). */
 export const LOGISTICS_FIELD_SHARE_WITH_BAND = column(LOGISTICS_FIELDS, 'shareWithBand');
 
 /** Fields gone entirely with VITE_FEATURE_BAND_MEMBERS off (#888) — derived from the table so no
@@ -604,16 +601,28 @@ export const REMINDER_CONCERN_ORDER: ReminderConcern[] = REMINDER_CONCERNS.map((
 export const REMINDER_CONCERN_LABELS = column(REMINDER_CONCERNS, 'label');
 
 // The muted "Not visible …" hint copy for each portal-visibility ReasonCode (ADR-0054). The API
-// returns the stable ReasonCode; this is the only place the English lives. The visible state needs
-// no map — it is always "Visible on Client Portal".
-export const PORTAL_VISIBILITY_REASON_COPY: Record<PortalVisibilityReason, string> = {
-  until_sent:      'Not visible until sent',
-  until_published: 'Not visible until published',
-  voided:          'Not visible — voided',
-  not_shared:      'Not visible to client',
-  cancelled:       'Not visible — cancelled',
-  other_booking:   'Not visible — belongs to the series',
-};
+// returns the stable ReasonCode; this ordered table is the only place the English lives, and both
+// audience maps are derived from it.
+const PORTAL_VISIBILITY_REASON_COPY_ROWS = [
+  { value: 'until_sent', client: 'Not visible until sent', band: 'Not visible until sent' },
+  { value: 'until_published', client: 'Not visible until published', band: 'Not visible until published' },
+  { value: 'voided', client: 'Not visible — voided', band: 'Not visible — voided' },
+  { value: 'not_shared', client: 'Not visible to client', band: 'Not visible to players' },
+  { value: 'cancelled', client: 'Not visible — cancelled', band: 'Not visible — cancelled' },
+  { value: 'other_booking', client: 'Not visible — belongs to the series', band: 'Not visible — belongs to another booking' },
+  { value: 'no_players_yet', client: 'Not visible — no players yet', band: 'Not visible — no players yet' },
+] as const satisfies readonly {
+  value: PortalVisibilityReason;
+  client: string;
+  band: string;
+}[];
+
+export type _PortalVisibilityReasonCoverage = AssertNever<
+  Exclude<PortalVisibilityReason, (typeof PORTAL_VISIBILITY_REASON_COPY_ROWS)[number]['value']>
+>;
+
+export const PORTAL_VISIBILITY_REASON_COPY = column(PORTAL_VISIBILITY_REASON_COPY_ROWS, 'client');
+export const BAND_PORTAL_VISIBILITY_REASON_COPY = column(PORTAL_VISIBILITY_REASON_COPY_ROWS, 'band');
 
 // Portal theme choices, in display order. Consumed by the shared branding controls
 // (features/portal/BrandingControls) and anywhere a theme needs labelling.
