@@ -6,6 +6,8 @@
  * @typedef {{ file: string, text: string, reason: string }} Violation
  */
 
+import { createEachTracker } from './shortcut-detector-each.mjs';
+
 const ADDED = /^\+(?!\+\+)/;
 const REMOVED = /^-(?!--)/;
 
@@ -61,6 +63,8 @@ export function detectViolations(diff) {
   /** @type {{ budget: number, suppressed: boolean } | null} */
   let pendingMutation = null;
 
+  const eachTracker = createEachTracker();
+
   function flushAssertionViolations() {
     if (assertionsRemoved > assertionsAdded) {
       // Net decrease in assertions — flag the removals as real violations.
@@ -69,6 +73,7 @@ export function detectViolations(diff) {
     assertionsAdded = 0;
     assertionsRemoved = 0;
     pendingAssertionViolations = [];
+    eachTracker.reset();
   }
 
   for (const line of diff.split('\n')) {
@@ -95,10 +100,16 @@ export function detectViolations(diff) {
       line.startsWith('diff ') ||
       line.startsWith('index ')
     ) {
+      // A new hunk means unseen lines in between: an open `.each` block can't be followed.
+      if (line.startsWith('@@')) eachTracker.reset();
       continue;
     }
 
     if (skipFile) continue;
+
+    if (line.startsWith(' ') || ADDED.test(line)) {
+      assertionsAdded += eachTracker.feed(line.slice(1), ADDED.test(line));
+    }
 
     if (ADDED.test(line)) {
       const code = line.slice(1);

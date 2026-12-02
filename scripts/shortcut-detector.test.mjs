@@ -230,3 +230,115 @@ test('bare-id mutation outside a repository file — no violation (repo-scoped r
   const v = detectViolations(diff(['    return this.prisma.invoice.delete({ where: { id } });'], [], 'apps/api/src/invoices/invoices.service.ts'));
   assert.deepEqual(v, []);
 });
+
+// ── Parameterised tests (#1122): `it.each` rows are credited with the body's assertions ──
+
+/** A hunk from raw lines: each already prefixed with '+', '-' or ' '. */
+function hunk(lines, file = 'src/foo.spec.ts') {
+  return [`--- a/${file}`, `+++ b/${file}`, '@@ -1,40 +1,40 @@', ...lines].join('\n');
+}
+
+/** Three look-alike single-assertion tests, as removed lines. */
+const THREE_REMOVED_TESTS = ['a', 'b', 'c'].flatMap((q) => [
+  `-  it('rejects ${q}', () => {`,
+  `-    const r = parse('${q}');`,
+  `-    expect(r).toBeUndefined();`,
+  `-  });`,
+]);
+
+test('it.each with one row per merged test — no violation', () => {
+  const v = detectViolations(hunk([
+    ...THREE_REMOVED_TESTS,
+    "+  it.each(['a', 'b', 'c'])('rejects %s', (q) => {",
+    '+    const r = parse(q);',
+    '+    expect(r).toBeUndefined();',
+    '+  });',
+  ]));
+  assert.deepEqual(v, []);
+});
+
+test('it.each that drops a merged case — violation', () => {
+  const v = detectViolations(hunk([
+    ...THREE_REMOVED_TESTS,
+    "+  it.each(['a', 'b'])('rejects %s', (q) => {",
+    '+    const r = parse(q);',
+    '+    expect(r).toBeUndefined();',
+    '+  });',
+  ]));
+  assert.equal(v.length, 3);
+  assert.match(v[0].reason, /assertion deleted/);
+});
+
+test('multi-line object rows count once each; destructured params do not end the body', () => {
+  const removed = ['a', 'b', 'c'].flatMap((q) => [
+    `-  it('handles ${q}', () => {`,
+    `-    expect(parse('${q}')).toBeDefined();`,
+    `-    expect(parse('${q}').ok).toBe(true);`,
+    `-  });`,
+  ]);
+  const v = detectViolations(hunk([
+    ...removed,
+    '+  it.each([',
+    '+    {',
+    "+      q: 'a',",
+    "+      label: 'first (with [brackets] and {braces})',",
+    '+    },',
+    "+    { q: 'b', label: 'second' },",
+    "+    { q: 'c', label: 'third' },",
+    "+  ] as const)('handles $label', ({ q }) => {",
+    '+    expect(parse(q)).toBeDefined();',
+    '+    expect(parse(q).ok).toBe(true);',
+    '+  });',
+  ]));
+  assert.deepEqual(v, []);
+});
+
+test('rows added to an existing table are credited with its unchanged (context) body', () => {
+  const v = detectViolations(hunk([
+    "-  it('rejects c', () => {",
+    '-    expect(parse(\'c\')).toBeUndefined();',
+    '-  });',
+    "   it.each([",
+    "     'a',",
+    "     'b',",
+    "+    'c',",
+    '   ])(\'rejects %s\', (q) => {',
+    '     expect(parse(q)).toBeUndefined();',
+    '   });',
+  ]));
+  assert.deepEqual(v, []);
+});
+
+test('expression-bodied it.each callback is credited', () => {
+  const v = detectViolations(hunk([
+    ...['a', 'b'].flatMap((q) => [`-  it('rejects ${q}', () => expect(parse('${q}')).toBeUndefined());`]),
+    "+  it.each(['a', 'b'])('rejects %s', (q) => expect(parse(q)).toBeUndefined());",
+  ]));
+  assert.deepEqual(v, []);
+});
+
+test('it.each body split by a hunk gap earns no credit — violation', () => {
+  const v = detectViolations([
+    '--- a/src/foo.spec.ts',
+    '+++ b/src/foo.spec.ts',
+    '@@ -1,20 +1,10 @@',
+    ...THREE_REMOVED_TESTS,
+    "+  it.each(['a', 'b', 'c'])('rejects %s', (q) => {",
+    '+    const r = parse(q);',
+    '@@ -40,3 +30,3 @@',
+    '     expect(r).toBeUndefined();',
+    '   });',
+  ].join('\n'));
+  assert.equal(v.length, 3);
+});
+
+test('it.each with a `function` callback is not followed — violation', () => {
+  const v = detectViolations(hunk([
+    ...THREE_REMOVED_TESTS,
+    "+  it.each(['a', 'b', 'c'])('rejects %s', function (q) {",
+    '+    const r = parse(q);',
+    '+    expect(r).toBeUndefined();',
+    '+  });',
+  ]));
+  assert.equal(v.length, 3);
+});

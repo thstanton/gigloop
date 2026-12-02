@@ -8,7 +8,9 @@ staged=$(git diff --cached --name-only)
 status=0
 
 # Shortcut-detector: unconditional — lowered-bar patterns can land in any file.
-git diff --cached | node "$ROOT/scripts/shortcut-detector.mjs" || status=1
+# Wide context lets it follow an `it.each` table into its test body (#1122); the other
+# checks read only +/- lines, so extra context changes nothing for them.
+git diff --cached --unified=20 | node "$ROOT/scripts/shortcut-detector.mjs" || status=1
 
 # npm is the only package manager and script runner (ADR-0087).
 if printf '%s\n' "$staged" | grep -q '^apps/api/'; then
