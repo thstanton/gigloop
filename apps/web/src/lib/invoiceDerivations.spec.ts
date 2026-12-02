@@ -103,7 +103,7 @@ describe('invoicedDeposit', () => {
 
   it('sums the active deposit invoice line items, rounded to pence', () => {
     expect(invoicedDeposit([depositWith([250])])).toBe(250);
-    expect(invoicedDeposit([depositWith([100, 50.5, 0.005])])).toBe(150.51);
+    expect(invoicedDeposit([depositWith([100, 50.5, 0.005])])).toBeCloseTo(150.51, 10);
   });
 
   it('is 0 when the only deposit invoice is VOID', () => {

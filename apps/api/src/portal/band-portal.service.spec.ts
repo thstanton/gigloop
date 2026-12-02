@@ -154,8 +154,8 @@ describe('BandPortalService.getBandPortalData', () => {
     expect(result.roster.lineups).toEqual([
       { id: 'l1', label: 'Duo', packageLabels: ['Drinks'], chairIds: ['chair-1', 'chair-2'] },
     ]);
-    expect(result.roster.venueLatitude).toBe(51.3813);
-    expect(result.roster.venueLongitude).toBe(-2.359);
+    expect(result.roster.venueLatitude).toBeCloseTo(51.3813, 10);
+    expect(result.roster.venueLongitude).toBeCloseTo(-2.359, 10);
     expect(result.roster.venueParkingInfo).toBe('Guest parking beside the south entrance.');
     expect(result.roster.venueAccessInfo).toBe('Use the step-free entrance on the east side.');
   });

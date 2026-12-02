@@ -159,8 +159,8 @@ describe('mapBandPortalView — venue', () => {
       postcode: 'BA1 1AA',
       country: 'GB',
     });
-    expect(view.roster.venueLatitude).toBe(51.3813);
-    expect(view.roster.venueLongitude).toBe(-2.359);
+    expect(view.roster.venueLatitude).toBeCloseTo(51.3813, 10);
+    expect(view.roster.venueLongitude).toBeCloseTo(-2.359, 10);
     expect(view.roster.venueParkingInfo).toBe('Guest parking beside the south entrance.');
     expect(view.roster.venueAccessInfo).toBe('Use the step-free entrance on the east side.');
     const serialised = JSON.stringify(view);

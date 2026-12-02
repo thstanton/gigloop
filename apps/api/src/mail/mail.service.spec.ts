@@ -595,21 +595,13 @@ describe('MailService', () => {
     });
 
     // Static subjects (no variables) — should always succeed with no missing
-    it('contract_received produces static subject', () => {
-      const { subject, missingVariables } = service.renderSubject('contract_received', fullContext);
-      expect(subject).toBe('Contract received — thank you');
-      expect(missingVariables).toHaveLength(0);
-    });
-
-    it('deposit_received produces static subject', () => {
-      const { subject, missingVariables } = service.renderSubject('deposit_received', fullContext);
-      expect(subject).toBe('Deposit received — thank you');
-      expect(missingVariables).toHaveLength(0);
-    });
-
-    it('thank_you produces static subject', () => {
-      const { subject, missingVariables } = service.renderSubject('thank_you', fullContext);
-      expect(subject).toBe('Thank you — it was a pleasure');
+    it.each([
+      { type: 'contract_received', expected: 'Contract received — thank you' },
+      { type: 'deposit_received', expected: 'Deposit received — thank you' },
+      { type: 'thank_you', expected: 'Thank you — it was a pleasure' },
+    ])('$type produces static subject', ({ type, expected }) => {
+      const { subject, missingVariables } = service.renderSubject(type, fullContext);
+      expect(subject).toBe(expected);
       expect(missingVariables).toHaveLength(0);
     });
 

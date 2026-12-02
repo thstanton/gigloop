@@ -461,19 +461,18 @@ describe('ChecklistEvaluatorService', () => {
   });
 
   describe('SKIPPED transitions (#50)', () => {
-    it('does not skip send_quote when booking status is CONFIRMED (seeding rule handles this)', async () => {
-      const item = makeItem({ key: 'send_quote', state: 'PENDING' });
-      const booking = makeBooking({ status: 'CONFIRMED' });
-      repo.findItemsWithContext.mockResolvedValue({ items: [item], booking });
-
-      await service.evaluate('b1');
-
-      expect(repo.applyStateUpdates).not.toHaveBeenCalled();
-    });
-
-    it('does not skip send_quote when booking status is PROVISIONAL', async () => {
-      const item = makeItem({ key: 'send_quote', state: 'PENDING' });
-      const booking = makeBooking({ status: 'PROVISIONAL' });
+    it.each([
+      {
+        label: 'does not skip send_quote when booking status is CONFIRMED (seeding rule handles this)',
+        key: 'send_quote', state: 'PENDING', status: 'CONFIRMED',
+      },
+      { label: 'does not skip send_quote when booking status is PROVISIONAL', key: 'send_quote', state: 'PENDING', status: 'PROVISIONAL' },
+      { label: 'does not skip the contract goal when booking status is CONFIRMED', key: 'get_contract_signed', state: 'PENDING', status: 'CONFIRMED' },
+      { label: 'never skips an already-COMPLETE item', key: 'send_quote', state: 'COMPLETE', status: 'CONFIRMED' },
+      { label: 'never changes an already-SKIPPED item', key: 'send_quote', state: 'SKIPPED', status: 'ENQUIRY' },
+    ])('$label', async ({ key, state, status }) => {
+      const item = makeItem({ key, state });
+      const booking = makeBooking({ status });
       repo.findItemsWithContext.mockResolvedValue({ items: [item], booking });
 
       await service.evaluate('b1');
@@ -491,36 +490,6 @@ describe('ChecklistEvaluatorService', () => {
       expect(repo.applyStateUpdates).toHaveBeenCalledWith([
         expect.objectContaining({ state: 'SKIPPED' }),
       ], []);
-    });
-
-    it('does not skip the contract goal when booking status is CONFIRMED', async () => {
-      const item = makeItem({ key: 'get_contract_signed', state: 'PENDING' });
-      const booking = makeBooking({ status: 'CONFIRMED' });
-      repo.findItemsWithContext.mockResolvedValue({ items: [item], booking });
-
-      await service.evaluate('b1');
-
-      expect(repo.applyStateUpdates).not.toHaveBeenCalled();
-    });
-
-    it('never skips an already-COMPLETE item', async () => {
-      const item = makeItem({ key: 'send_quote', state: 'COMPLETE' });
-      const booking = makeBooking({ status: 'CONFIRMED' });
-      repo.findItemsWithContext.mockResolvedValue({ items: [item], booking });
-
-      await service.evaluate('b1');
-
-      expect(repo.applyStateUpdates).not.toHaveBeenCalled();
-    });
-
-    it('never changes an already-SKIPPED item', async () => {
-      const item = makeItem({ key: 'send_quote', state: 'SKIPPED' });
-      const booking = makeBooking({ status: 'ENQUIRY' });
-      repo.findItemsWithContext.mockResolvedValue({ items: [item], booking });
-
-      await service.evaluate('b1');
-
-      expect(repo.applyStateUpdates).not.toHaveBeenCalled();
     });
   });
 

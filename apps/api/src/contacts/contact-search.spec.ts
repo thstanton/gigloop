@@ -32,29 +32,19 @@ describe('buildContactSearchWhere', () => {
       expect(andClauses).toHaveLength(1);
     });
 
-    it('produces no AND clause when all tokens are below the 2-character threshold', () => {
-      const where = buildContactSearchWhere('u1', 'a b');
-      expect(where.AND).toBeUndefined();
-    });
-
     it('splits on whitespace and handles multiple consecutive spaces', () => {
       const where = buildContactSearchWhere('u1', '  smith   jones  ');
       const andClauses = where.AND as Prisma.ContactWhereInput[] | undefined;
       expect(andClauses).toHaveLength(2);
     });
 
-    it('produces no AND clause for an empty string', () => {
-      const where = buildContactSearchWhere('u1', '');
-      expect(where.AND).toBeUndefined();
-    });
-
-    it('produces no AND clause for a whitespace-only string', () => {
-      const where = buildContactSearchWhere('u1', '   ');
-      expect(where.AND).toBeUndefined();
-    });
-
-    it('produces no AND clause when q is undefined', () => {
-      const where = buildContactSearchWhere('u1', undefined);
+    it.each([
+      { label: 'all tokens are below the 2-character threshold', q: 'a b' },
+      { label: 'q is an empty string', q: '' },
+      { label: 'q is whitespace-only', q: '   ' },
+      { label: 'q is undefined', q: undefined },
+    ])('produces no AND clause when $label', ({ q }) => {
+      const where = buildContactSearchWhere('u1', q);
       expect(where.AND).toBeUndefined();
     });
   });

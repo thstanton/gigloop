@@ -10,23 +10,15 @@ function item(overrides: Partial<SurfaceableItem> = {}): SurfaceableItem {
 
 describe('surfaceActionItems', () => {
   describe('stage gate', () => {
-    it('drops an item required for a stage the booking has already passed', () => {
-      // deposit (requiredForStatus CONFIRMED), dated within window, on a COMPLETE booking
+    // deposit (requiredForStatus CONFIRMED), dated within window, at varying booking stages
+    it.each([
+      { label: 'drops an item required for a stage the booking has already passed', status: 'COMPLETE', expected: 0 },
+      { label: 'keeps the same item while the booking is still at that stage', status: 'CONFIRMED', expected: 1 },
+      { label: 'drops a past-stage item as soon as the booking moves one stage on', status: 'READY', expected: 0 },
+    ] as const)('$label', ({ status, expected }) => {
       const deposit = item({ dueDate: WITHIN, requiredForStatus: 'CONFIRMED' });
 
-      expect(surfaceActionItems([deposit], 'COMPLETE', CUTOFF)).toHaveLength(0);
-    });
-
-    it('keeps the same item while the booking is still at that stage', () => {
-      const deposit = item({ dueDate: WITHIN, requiredForStatus: 'CONFIRMED' });
-
-      expect(surfaceActionItems([deposit], 'CONFIRMED', CUTOFF)).toHaveLength(1);
-    });
-
-    it('drops a past-stage item as soon as the booking moves one stage on', () => {
-      const deposit = item({ dueDate: WITHIN, requiredForStatus: 'CONFIRMED' });
-
-      expect(surfaceActionItems([deposit], 'READY', CUTOFF)).toHaveLength(0);
+      expect(surfaceActionItems([deposit], status, CUTOFF)).toHaveLength(expected);
     });
 
     it('keeps an item required for a future stage', () => {

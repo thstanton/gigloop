@@ -28,7 +28,7 @@ describe('templateMeta completeness', () => {
       expect(['email', 'document', 'message']).toContain(row.group);
       expect(['rich', 'plain']).toContain(row.format);
       expect(Array.isArray(row.variables)).toBe(true);
-      expect((row.group === 'message') === (row.format === 'plain')).toBe(true);
+      expect(row.group === 'message').toBe(row.format === 'plain');
     }
     expect(ALL_BUILT_IN_TEMPLATE_TYPES).toEqual(BUILT_IN_TEMPLATE_META.map(({ value }) => value));
     expect(BUILT_IN_TEMPLATE_META.every(({ value }) => TEMPLATE_FORMAT[value])).toBe(true);

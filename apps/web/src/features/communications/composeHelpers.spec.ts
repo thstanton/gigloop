@@ -419,7 +419,7 @@ describe('EMAIL_TEMPLATE_OWNER', () => {
   });
 
   it('has no extra entries beyond the built-in email types', () => {
-    expect(Object.keys(EMAIL_TEMPLATE_OWNER).length).toBe(BUILT_IN_EMAIL_TYPES.length);
+    expect(Object.keys(EMAIL_TEMPLATE_OWNER)).toHaveLength(BUILT_IN_EMAIL_TYPES.length);
   });
 
   it('isComposableEmailTemplate composes exactly the booking-owned types in booking mode', () => {

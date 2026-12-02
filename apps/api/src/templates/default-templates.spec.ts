@@ -47,7 +47,7 @@ describe('default templates', () => {
       expect(row.description.length).toBeGreaterThan(0);
       expect(['email', 'document', 'message']).toContain(row.group);
       expect(['rich', 'plain']).toContain(row.format);
-      expect((row.group === 'message') === (row.format === 'plain')).toBe(true);
+      expect(row.group === 'message').toBe(row.format === 'plain');
     }
     expect(ALL_BUILT_IN_TYPES).toEqual(BUILT_IN_TEMPLATE_META.map(({ value }) => value));
 
