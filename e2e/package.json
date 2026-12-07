@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@clerk/testing": "^1.14.12",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "dotenv": "^16.6.1"
   }
 }
